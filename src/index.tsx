@@ -312,6 +312,14 @@ app.post('/api/parse-file', async (c) => {
   }
 })
 
+// ── API: document detail ──────────────────────────────────────────────────────
+app.get('/api/documents/:id', (c) => {
+  const id = c.req.param('id')
+  const doc = documents.get(id)
+  if (!doc) return c.json({ error: 'Not found' }, 404)
+  return c.json({ id: doc.id, name: doc.name, category: doc.category, fileType: doc.fileType, size: doc.size, createdAt: doc.createdAt, chunkCount: doc.chunks.length, content: doc.content.slice(0, 3000) })
+})
+
 // ── Frontend ──────────────────────────────────────────────────────────────────
 app.get('*', (c) => {
   return c.html(`<!DOCTYPE html>
@@ -320,459 +328,823 @@ app.get('*', (c) => {
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
 <title>RAG 知识库问答系统</title>
-<script src="https://cdn.tailwindcss.com"></script>
 <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
-:root {
-  --bg:#f7f8fa; --sidebar-bg:#fff; --card-bg:#fff; --border:#e8eaed;
-  --tp:#1a1d23; --ts:#6b7280; --tm:#9ca3af;
-  --accent:#2563eb; --accent-l:#eff6ff; --accent-h:#1d4ed8;
-  --green:#10b981; --green-l:#ecfdf5;
-  --orange:#f59e0b; --orange-l:#fffbeb;
-  --red:#ef4444; --red-l:#fef2f2;
-  --purple:#8b5cf6; --purple-l:#f5f3ff;
+:root{
+  --bg:#f7f8fa;--sb:#fff;--card:#fff;--border:#e8eaed;
+  --tp:#1a1d23;--ts:#6b7280;--tm:#9ca3af;
+  --accent:#2563eb;--al:#eff6ff;--ah:#1d4ed8;
+  --green:#10b981;--gl:#ecfdf5;
+  --orange:#f59e0b;--ol:#fffbeb;
+  --red:#ef4444;--rl:#fef2f2;
+  --purple:#8b5cf6;--pl:#f5f3ff;
+  --sb-w:260px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--tp);height:100vh;display:flex;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-serif;background:var(--bg);color:var(--tp);height:100vh;display:flex;overflow:hidden;font-size:14px}
 
-/* ─── Sidebar ─── */
-#sidebar{width:260px;min-width:260px;background:var(--sidebar-bg);border-right:1px solid var(--border);display:flex;flex-direction:column;height:100vh}
-.sb-header{padding:20px 16px 12px;border-bottom:1px solid var(--border)}
-.sb-logo{display:flex;align-items:center;gap:10px;margin-bottom:4px}
-.sb-logo-icon{width:32px;height:32px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
-.sb-logo-text{font-size:15px;font-weight:700}
-.sb-sub{font-size:11px;color:var(--tm);margin-left:42px}
-.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px}
-.stat-card{background:var(--bg);border-radius:10px;padding:10px 12px}
-.stat-val{font-size:20px;font-weight:700;line-height:1.2}
-.stat-lbl{font-size:10px;color:var(--tm);text-transform:uppercase;letter-spacing:.04em;margin-top:2px}
-.stat-bdg{font-size:10px;font-weight:600;margin-top:3px;display:inline-block}
-.bdg-g{color:var(--green)} .bdg-o{color:var(--orange)} .bdg-p{color:var(--purple)}
-.sb-section{padding:8px 14px 4px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--tm)}
-.nav-item{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;margin:1px 8px;border-radius:8px;cursor:pointer;transition:background .15s}
+/* ══ SIDEBAR ══ */
+#sidebar{width:var(--sb-w);min-width:var(--sb-w);background:var(--sb);border-right:1px solid var(--border);display:flex;flex-direction:column;height:100vh;overflow:hidden}
+.sb-head{padding:18px 16px 14px;border-bottom:1px solid var(--border);flex-shrink:0}
+.sb-logo{display:flex;align-items:center;gap:10px;margin-bottom:3px}
+.sb-logo-ico{width:30px;height:30px;background:var(--accent);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;flex-shrink:0}
+.sb-logo-txt{font-size:14px;font-weight:700}
+.sb-logo-sub{font-size:10px;color:var(--tm);margin-left:40px}
+/* stats strip */
+.sb-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px 12px;border-bottom:1px solid var(--border);flex-shrink:0}
+.sb-stat{background:var(--bg);border-radius:8px;padding:8px 10px}
+.sb-stat-v{font-size:18px;font-weight:700;line-height:1.1}
+.sb-stat-l{font-size:10px;color:var(--tm);text-transform:uppercase;letter-spacing:.04em;margin-top:1px}
+.sb-stat-b{font-size:10px;font-weight:600;margin-top:2px}
+/* nav */
+.sb-nav{flex:1;overflow-y:auto;padding:8px 0 0}
+.sb-sec{padding:6px 14px 3px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--tm)}
+.nav-item{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;margin:1px 8px;border-radius:8px;cursor:pointer;transition:background .12s;user-select:none}
 .nav-item:hover{background:var(--bg)}
-.nav-item.active{background:var(--accent-l)}
-.nav-left{display:flex;align-items:center;gap:10px}
-.nav-icon{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px}
-.nav-lbl{font-size:13px;font-weight:500}
+.nav-item.active{background:var(--al)}
+.nav-l{display:flex;align-items:center;gap:9px;min-width:0}
+.nav-ico{width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}
+.nav-txt{min-width:0}
+.nav-lbl{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .nav-sub{font-size:10px;color:var(--tm);margin-top:1px}
-.nav-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px}
-.nb-hot{background:#fef3c7;color:#d97706}
-.nb-up{background:var(--green-l);color:var(--green)}
-.nb-blue{background:var(--accent-l);color:var(--accent)}
-.sb-bottom{margin-top:auto;padding:12px 14px;border-top:1px solid var(--border)}
+.nav-bdg{font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;flex-shrink:0}
+.nb-blue{background:var(--al);color:var(--accent)}
+.nb-green{background:var(--gl);color:var(--green)}
+.nb-orange{background:var(--ol);color:var(--orange)}
+.nb-new{background:var(--accent);color:#fff}
+/* history in sidebar */
+.hist-list{margin:0 8px 0;border-radius:8px;overflow:hidden;background:var(--bg);border:1px solid var(--border)}
+.hist-item{padding:9px 12px;cursor:pointer;border-bottom:1px solid var(--border);transition:background .12s;position:relative}
+.hist-item:last-child{border-bottom:none}
+.hist-item:hover{background:#f0f4ff}
+.hist-item.active-sess{background:var(--al)}
+.hist-item-q{font-size:12px;font-weight:500;color:var(--tp);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist-item-meta{font-size:10px;color:var(--tm);margin-top:3px;display:flex;gap:6px;align-items:center}
+.hist-item-del{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:20px;height:20px;border:none;background:none;cursor:pointer;color:var(--tm);border-radius:4px;display:none;align-items:center;justify-content:center;font-size:11px}
+.hist-item:hover .hist-item-del{display:flex}
+.hist-item-del:hover{background:var(--rl);color:var(--red)}
+.hist-expand{padding:8px 12px;font-size:11px;color:var(--accent);cursor:pointer;text-align:center;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:center;gap:5px}
+.hist-expand:hover{background:var(--al)}
+.hist-empty{padding:16px;text-align:center;color:var(--tm);font-size:12px}
+.sb-bottom{padding:10px 12px;border-top:1px solid var(--border);flex-shrink:0}
 
-/* ─── Main ─── */
-#main{flex:1;display:flex;flex-direction:column;height:100vh;overflow:hidden}
-.main-header{padding:20px 28px 0}
-.main-header h1{font-size:22px;font-weight:700}
-.main-header p{font-size:13px;color:var(--ts);margin-top:4px;max-width:520px;line-height:1.5}
-#content{flex:1;overflow:hidden;display:flex;flex-direction:column}
+/* ══ MAIN ══ */
+#main{flex:1;display:flex;flex-direction:column;height:100vh;overflow:hidden;min-width:0}
 
-/* ─── Chat view ─── */
-#chat-view{flex:1;display:flex;flex-direction:column;overflow:hidden}
-.quick-actions{padding:16px 28px}
-.gen-banner{background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-.gen-banner-l{display:flex;align-items:center;gap:12px}
-.gen-banner-icon{width:36px;height:36px;background:var(--accent-l);border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px}
-.gen-banner-title{font-size:14px;font-weight:600}
-.gen-banner-sub{font-size:12px;color:var(--ts);margin-top:2px}
-.quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.qcard{background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:14px 16px;cursor:pointer;transition:all .15s}
+/* ══ VIEW SYSTEM ══ */
+.view{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.view.hidden{display:none}
+
+/* ── CHAT VIEW ── */
+#view-chat{background:var(--bg)}
+.chat-topbar{padding:16px 28px 0;flex-shrink:0}
+.chat-topbar h1{font-size:20px;font-weight:700}
+.chat-topbar p{font-size:12.5px;color:var(--ts);margin-top:3px;line-height:1.5}
+.quick-zone{padding:14px 28px;flex-shrink:0}
+.gen-banner{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.gen-banner-l{display:flex;align-items:center;gap:11px}
+.gen-ico{width:34px;height:34px;background:var(--al);border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:14px}
+.gen-title{font-size:13px;font-weight:600}
+.gen-sub{font-size:11px;color:var(--ts);margin-top:2px}
+.qgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qcard{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;cursor:pointer;transition:all .15s}
 .qcard:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(37,99,235,.08)}
-.qcard-icon{font-size:18px;margin-bottom:8px}
-.qcard-title{font-size:13px;font-weight:600}
-.qcard-sub{font-size:11px;color:var(--ts);margin-top:3px}
-
-/* ─── Messages ─── */
-.messages-area{flex:1;overflow-y:auto;padding:8px 28px 0;display:flex;flex-direction:column;gap:14px}
-.msg{display:flex;gap:10px}
+.qcard-ico{font-size:17px;margin-bottom:6px}
+.qcard-t{font-size:12.5px;font-weight:600}
+.qcard-s{font-size:11px;color:var(--ts);margin-top:2px}
+/* messages */
+.msgs{flex:1;overflow-y:auto;padding:6px 28px 0;display:flex;flex-direction:column;gap:12px}
+.msg{display:flex;gap:9px}
 .msg.user{flex-direction:row-reverse}
-.msg-avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0;margin-top:2px}
-.msg.assistant .msg-avatar{background:var(--accent);color:#fff}
-.msg.user .msg-avatar{background:var(--purple);color:#fff}
-.msg-bubble{max-width:72%}
-.msg.user .msg-bubble{align-items:flex-end;display:flex;flex-direction:column}
-.msg-content{background:var(--card-bg);border:1px solid var(--border);border-radius:12px;padding:12px 14px;font-size:13.5px;line-height:1.6;color:var(--tp)}
-.msg.user .msg-content{background:var(--accent);border-color:var(--accent);color:#fff;border-radius:12px 4px 12px 12px}
-.msg.assistant .msg-content{border-radius:4px 12px 12px 12px}
-.msg-content p{margin-bottom:6px}
-.msg-content p:last-child{margin-bottom:0}
-.msg-content ul,.msg-content ol{padding-left:18px;margin:6px 0}
-.msg-content li{margin-bottom:3px}
-.msg-content h1,.msg-content h2,.msg-content h3{font-weight:700;margin:10px 0 6px}
-.msg-content h1{font-size:16px}
-.msg-content h2{font-size:14px}
-.msg-content h3{font-size:13px}
-.msg-content code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:4px;font-size:12px}
-.msg-content pre{background:rgba(0,0,0,.04);padding:10px;border-radius:8px;overflow-x:auto;margin:6px 0}
-.msg-content blockquote{border-left:3px solid var(--border);padding-left:10px;color:var(--ts);margin:6px 0}
-.msg-sources{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
-.source-tag{background:var(--accent-l);color:var(--accent);font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500}
-.msg-time{font-size:10px;color:var(--tm);margin-top:5px;padding:0 4px}
+.msg-av{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;margin-top:2px}
+.msg.assistant .msg-av{background:var(--accent);color:#fff}
+.msg.user .msg-av{background:var(--purple);color:#fff}
+.msg-bbl{max-width:74%}
+.msg.user .msg-bbl{align-items:flex-end;display:flex;flex-direction:column}
+.msg-cnt{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:11px 13px;font-size:13px;line-height:1.65;color:var(--tp)}
+.msg.user .msg-cnt{background:var(--accent);border-color:var(--accent);color:#fff;border-radius:12px 4px 12px 12px}
+.msg.assistant .msg-cnt{border-radius:4px 12px 12px 12px}
+.msg-cnt p{margin-bottom:5px}.msg-cnt p:last-child{margin-bottom:0}
+.msg-cnt ul,.msg-cnt ol{padding-left:16px;margin:5px 0}
+.msg-cnt li{margin-bottom:2px}
+.msg-cnt h1,.msg-cnt h2,.msg-cnt h3{font-weight:700;margin:8px 0 4px}
+.msg-cnt h1{font-size:15px}.msg-cnt h2{font-size:13.5px}.msg-cnt h3{font-size:13px}
+.msg-cnt code{background:rgba(0,0,0,.06);padding:1px 5px;border-radius:4px;font-size:11.5px}
+.msg-cnt pre{background:rgba(0,0,0,.04);padding:10px;border-radius:8px;overflow-x:auto;margin:5px 0}
+.msg-cnt blockquote{border-left:3px solid var(--border);padding-left:10px;color:var(--ts);margin:5px 0}
+.msg-cnt strong{font-weight:700}
+.msg-cnt table{border-collapse:collapse;width:100%;margin:6px 0;font-size:12px}
+.msg-cnt th,.msg-cnt td{border:1px solid var(--border);padding:5px 8px;text-align:left}
+.msg-cnt th{background:var(--bg);font-weight:600}
+.msg-srcs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.src-tag{background:var(--al);color:var(--accent);font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500}
+.msg-time{font-size:10px;color:var(--tm);margin-top:4px;padding:0 3px}
 .msg.user .msg-time{text-align:right}
-.report-badge{background:var(--purple-l);color:var(--purple);font-size:11px;padding:2px 8px;border-radius:20px;font-weight:600;margin-bottom:5px;display:inline-block}
-.typing-dots{display:flex;gap:4px;padding:4px 0}
-.typing-dots span{width:7px;height:7px;background:var(--tm);border-radius:50%;animation:bounce 1.2s infinite}
+.report-badge{background:var(--pl);color:var(--purple);font-size:11px;padding:2px 9px;border-radius:20px;font-weight:600;margin-bottom:5px;display:inline-flex;align-items:center;gap:4px}
+.typing-dots{display:flex;gap:4px}
+.typing-dots span{width:6px;height:6px;background:var(--tm);border-radius:50%;animation:tdot 1.2s infinite}
 .typing-dots span:nth-child(2){animation-delay:.2s}
 .typing-dots span:nth-child(3){animation-delay:.4s}
-@keyframes bounce{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-6px)}}
-.thinking{display:flex;align-items:center;gap:8px;color:var(--tm);font-size:13px}
-
-/* ─── Input area ─── */
-.chat-input-area{padding:12px 28px 20px}
-.chip-bar{display:flex;gap:7px;margin-bottom:10px;flex-wrap:wrap}
-.chip{background:var(--card-bg);border:1px solid var(--border);border-radius:20px;padding:5px 12px;font-size:12px;color:var(--ts);cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:5px}
-.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-l)}
-.input-wrapper{background:var(--card-bg);border:1.5px solid var(--border);border-radius:14px;transition:border-color .15s;overflow:hidden}
-.input-wrapper:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.08)}
-
-/* File preview bar */
-.file-preview-bar{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px 0;min-height:0}
-.file-preview-bar:empty{display:none}
-.file-chip{display:flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:5px 9px;font-size:12px;color:var(--tp)}
-.file-chip-icon{font-size:13px}
-.file-chip-name{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file-chip-size{color:var(--tm);font-size:10px}
-.file-chip-del{width:16px;height:16px;border:none;background:none;cursor:pointer;color:var(--tm);display:flex;align-items:center;justify-content:center;border-radius:3px;font-size:11px}
-.file-chip-del:hover{background:var(--red-l);color:var(--red)}
-.file-chip.processing{opacity:.6}
-.file-chip.done .file-chip-icon{color:var(--green)}
-.file-chip.error{border-color:var(--red-l)}
-.file-chip.error .file-chip-icon{color:var(--red)}
-
-/* Bottom action bar */
-.input-actions{display:flex;align-items:flex-end;gap:8px;padding:10px 12px}
-#chat-input{flex:1;border:none;outline:none;font-size:13.5px;color:var(--tp);background:transparent;resize:none;font-family:inherit;min-height:22px;max-height:100px;line-height:1.5}
-#chat-input::placeholder{color:var(--tm)}
-.action-btns{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.icon-btn{width:32px;height:32px;border:1px solid var(--border);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--bg);color:var(--ts);font-size:13px;transition:all .15s;position:relative}
-.icon-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-l)}
-.icon-btn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
-.send-btn{width:34px;height:34px;background:var(--accent);border:none;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;transition:background .15s;flex-shrink:0}
-.send-btn:hover{background:var(--accent-h)}
-.send-btn:disabled{background:var(--border);cursor:not-allowed}
-.btn-primary{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer;transition:background .15s;white-space:nowrap;display:flex;align-items:center;gap:6px}
-.btn-primary:hover{background:var(--accent-h)}
-.btn-outline{background:#fff;color:var(--tp);border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:6px}
-.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
-
-/* Report panel */
-.report-panel{display:none;padding:0 28px 8px}
+@keyframes tdot{0%,60%,100%{transform:translateY(0)}30%{transform:translateY(-5px)}}
+.thinking{display:flex;align-items:center;gap:8px;color:var(--tm);font-size:12.5px}
+/* report panel */
+.report-panel{flex-shrink:0;padding:0 28px 6px;display:none}
 .report-panel.show{display:block}
-.report-cards{display:flex;gap:8px}
-.rcard{flex:1;background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:12px;cursor:pointer;transition:all .15s;text-align:center}
-.rcard:hover{border-color:var(--accent);box-shadow:0 2px 8px rgba(37,99,235,.08)}
-.rcard.selected{border-color:var(--accent);background:var(--accent-l)}
-.rcard-icon{font-size:20px;margin-bottom:6px}
-.rcard-title{font-size:12px;font-weight:600}
-.rcard-sub{font-size:11px;color:var(--ts);margin-top:2px}
-.report-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
-.btn-cancel{background:var(--bg);color:var(--tp);border:1px solid var(--border);border-radius:8px;padding:7px 14px;font-size:13px;font-weight:500;cursor:pointer}
+.rcards{display:flex;gap:8px;margin-bottom:10px}
+.rcard{flex:1;background:var(--card);border:1px solid var(--border);border-radius:10px;padding:11px;cursor:pointer;transition:all .15s;text-align:center}
+.rcard:hover{border-color:var(--accent)}
+.rcard.sel{border-color:var(--accent);background:var(--al)}
+.rcard-ico{font-size:18px;margin-bottom:5px}
+.rcard-t{font-size:12px;font-weight:600}
+.rcard-s{font-size:11px;color:var(--ts);margin-top:2px}
+.report-acts{display:flex;justify-content:flex-end;gap:8px}
+/* upload progress */
+.upl-prog{background:var(--al);border-radius:8px;padding:7px 12px;font-size:12px;color:var(--accent);display:flex;align-items:center;gap:8px;margin:0 28px 6px;flex-shrink:0}
+.upl-prog.hidden{display:none}
+/* input area */
+.input-area{padding:10px 28px 18px;flex-shrink:0}
+.chip-bar{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.chip{background:var(--card);border:1px solid var(--border);border-radius:20px;padding:4px 11px;font-size:11.5px;color:var(--ts);cursor:pointer;transition:all .12s;display:flex;align-items:center;gap:4px;white-space:nowrap}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--al)}
+.input-wrap{background:var(--card);border:1.5px solid var(--border);border-radius:14px;transition:border-color .15s;overflow:hidden}
+.input-wrap:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(37,99,235,.07)}
+.file-prev-bar{display:flex;flex-wrap:wrap;gap:5px;padding:9px 12px 0}
+.file-prev-bar:empty{display:none}
+.f-chip{display:flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:4px 8px;font-size:11.5px}
+.f-chip-ico{font-size:12px}
+.f-chip-nm{max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.f-chip-sz{color:var(--tm);font-size:10px}
+.f-chip-del{width:14px;height:14px;border:none;background:none;cursor:pointer;color:var(--tm);border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:10px}
+.f-chip-del:hover{background:var(--rl);color:var(--red)}
+.f-chip.processing{opacity:.6}
+.f-chip.done .f-chip-ico{color:var(--green)}
+.f-chip.error{border-color:var(--rl)}
+.input-row{display:flex;align-items:flex-end;gap:7px;padding:9px 11px}
+#chat-input{flex:1;border:none;outline:none;font-size:13px;color:var(--tp);background:transparent;resize:none;font-family:inherit;min-height:20px;max-height:96px;line-height:1.5}
+#chat-input::placeholder{color:var(--tm)}
+.act-btns{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.ico-btn{width:30px;height:30px;border:1px solid var(--border);border-radius:7px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--bg);color:var(--ts);font-size:12px;transition:all .12s;position:relative;flex-shrink:0}
+.ico-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--al)}
+.ico-btn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.ico-btn.active-rpt{border-color:var(--accent);color:var(--accent);background:var(--al)}
+.send-btn{width:32px;height:32px;background:var(--accent);border:none;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer;transition:background .12s;flex-shrink:0}
+.send-btn:hover{background:var(--ah)}
+.send-btn:disabled{background:var(--border);cursor:not-allowed}
 
-/* History modal */
-.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;z-index:1000;backdrop-filter:blur(2px)}
-.modal-overlay.hidden{display:none}
-.modal{background:#fff;border-radius:16px;width:580px;max-width:95vw;max-height:80vh;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.15)}
-.modal-header{padding:20px 24px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
-.modal-header h3{font-size:16px;font-weight:700}
-.modal-close{width:28px;height:28px;border:none;background:var(--bg);border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ts);font-size:13px}
-.modal-body{flex:1;overflow-y:auto;padding:16px 24px}
-.history-item{display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)}
-.history-item:last-child{border-bottom:none}
-.history-role{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;margin-top:2px}
-.history-role.user{background:var(--purple);color:#fff}
-.history-role.assistant{background:var(--accent);color:#fff}
-.history-role.report{background:var(--purple);color:#fff}
-.history-content{flex:1}
-.history-text{font-size:12.5px;line-height:1.5;color:var(--tp);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.history-meta{font-size:10px;color:var(--tm);margin-top:4px;display:flex;gap:8px;align-items:center}
-.history-empty{text-align:center;padding:40px;color:var(--tm);font-size:13px}
+/* ── KB VIEW ── */
+#view-kb{background:var(--bg)}
+.kb-topbar{background:var(--card);border-bottom:1px solid var(--border);padding:0 28px;flex-shrink:0}
+.kb-topbar-inner{display:flex;align-items:center;justify-content:space-between;padding:16px 0 14px}
+.kb-title{font-size:18px;font-weight:700}
+.kb-subtitle{font-size:12px;color:var(--ts);margin-top:2px}
+.kb-actions{display:flex;gap:8px;align-items:center}
+/* kb stats row */
+.kb-stats-row{display:flex;gap:12px;padding:14px 28px 0;flex-shrink:0}
+.kb-stat-card{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 16px;flex:1;display:flex;align-items:center;gap:12px}
+.kb-stat-ico{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.kb-stat-v{font-size:20px;font-weight:700;line-height:1}
+.kb-stat-l{font-size:11px;color:var(--ts);margin-top:2px}
+/* kb toolbar */
+.kb-toolbar{display:flex;align-items:center;gap:10px;padding:12px 28px;flex-shrink:0}
+.kb-search{flex:1;display:flex;align-items:center;gap:8px;background:var(--card);border:1.5px solid var(--border);border-radius:9px;padding:7px 12px;transition:border-color .15s}
+.kb-search:focus-within{border-color:var(--accent)}
+.kb-search input{flex:1;border:none;outline:none;font-size:13px;background:transparent;color:var(--tp)}
+.kb-search input::placeholder{color:var(--tm)}
+.kb-filter{display:flex;gap:6px}
+.filter-btn{padding:6px 12px;border-radius:7px;font-size:12px;font-weight:500;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--ts);transition:all .12s;white-space:nowrap}
+.filter-btn:hover{border-color:var(--accent);color:var(--accent)}
+.filter-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* doc table */
+.kb-body{flex:1;overflow-y:auto;padding:0 28px 24px}
+.doc-table{width:100%;border-collapse:collapse;margin-top:2px}
+.doc-table th{font-size:11px;font-weight:700;color:var(--tm);text-transform:uppercase;letter-spacing:.04em;padding:9px 12px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+.doc-table td{padding:11px 12px;border-bottom:1px solid var(--border);font-size:12.5px;vertical-align:middle}
+.doc-table tr:hover td{background:rgba(37,99,235,.02)}
+.doc-table tbody tr:last-child td{border-bottom:none}
+.doc-ico-cell{display:flex;align-items:center;gap:10px}
+.doc-ico-wrap{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.doc-name-cell{font-weight:600;color:var(--tp);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.doc-preview-cell{font-size:11.5px;color:var(--ts);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cat-badge{padding:2px 9px;border-radius:20px;font-size:11px;font-weight:500;background:var(--al);color:var(--accent)}
+.cat-badge.产品文档{background:#dbeafe;color:#1d4ed8}
+.cat-badge.技术规范{background:var(--pl);color:var(--purple)}
+.cat-badge.销售资料{background:var(--gl);color:var(--green)}
+.cat-badge.客服知识{background:#fef9c3;color:#a16207}
+.cat-badge.培训材料{background:var(--ol);color:var(--orange)}
+.cat-badge.法律合规{background:var(--rl);color:var(--red)}
+.cat-badge.图片资料{background:var(--pl);color:var(--purple)}
+.cat-badge.数据表格{background:var(--gl);color:var(--green)}
+.row-actions{display:flex;gap:4px;align-items:center}
+.row-btn{width:26px;height:26px;border:none;background:transparent;cursor:pointer;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--tm);font-size:12px;transition:all .12s}
+.row-btn:hover{background:var(--bg)}
+.row-btn.preview:hover{background:var(--al);color:var(--accent)}
+.row-btn.del:hover{background:var(--rl);color:var(--red)}
+.row-btn.ask:hover{background:var(--gl);color:var(--green)}
+/* checkbox */
+.doc-check{width:15px;height:15px;cursor:pointer;accent-color:var(--accent)}
+.kb-bulk-bar{display:none;align-items:center;gap:10px;padding:8px 16px;background:var(--al);border-radius:8px;margin:0 28px 8px;font-size:13px;flex-shrink:0}
+.kb-bulk-bar.show{display:flex}
+/* doc detail panel */
+.doc-detail-overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:flex;align-items:flex-start;justify-content:flex-end;backdrop-filter:blur(2px)}
+.doc-detail-overlay.hidden{display:none}
+.doc-detail-panel{width:480px;height:100vh;background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.12);display:flex;flex-direction:column;overflow:hidden;animation:slideIn .2s ease}
+@keyframes slideIn{from{transform:translateX(100%)}to{transform:translateX(0)}}
+.ddp-head{padding:18px 20px 14px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;flex-shrink:0}
+.ddp-title{font-size:15px;font-weight:700;line-height:1.3;margin-right:12px}
+.ddp-close{width:28px;height:28px;border:none;background:var(--bg);border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--ts);font-size:12px;flex-shrink:0}
+.ddp-meta{display:flex;flex-wrap:wrap;gap:8px;padding:12px 20px;border-bottom:1px solid var(--border);flex-shrink:0}
+.ddp-meta-item{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--ts)}
+.ddp-meta-item i{color:var(--tm);font-size:11px}
+.ddp-body{flex:1;overflow-y:auto;padding:16px 20px}
+.ddp-content{font-size:12.5px;line-height:1.7;color:var(--ts);white-space:pre-wrap;word-break:break-all}
+.ddp-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0}
+/* kb empty */
+.kb-empty{text-align:center;padding:60px 20px;color:var(--tm)}
+.kb-empty-ico{font-size:48px;opacity:.2;margin-bottom:14px}
+/* kb upload zone inline */
+.kb-upload-zone{border:2px dashed var(--border);border-radius:12px;padding:28px;text-align:center;cursor:pointer;transition:all .15s;margin:14px 28px}
+.kb-upload-zone:hover,.kb-upload-zone.drag{border-color:var(--accent);background:var(--al)}
+.kbuz-ico{font-size:28px;color:var(--tm);margin-bottom:8px}
 
-/* Toast */
-#toast{position:fixed;bottom:24px;right:24px;background:#1a1d23;color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:9999;transform:translateY(60px);opacity:0;transition:all .3s;display:flex;align-items:center;gap:8px}
+/* ── Buttons ── */
+.btn-primary{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:7px 15px;font-size:13px;font-weight:600;cursor:pointer;transition:background .12s;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.btn-primary:hover{background:var(--ah)}
+.btn-outline{background:#fff;color:var(--tp);border:1px solid var(--border);border-radius:8px;padding:6px 13px;font-size:13px;font-weight:500;cursor:pointer;transition:all .12s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn-outline:hover{border-color:var(--accent);color:var(--accent)}
+.btn-danger{background:var(--red);color:#fff;border:none;border-radius:8px;padding:6px 13px;font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.btn-cancel{background:var(--bg);color:var(--tp);border:1px solid var(--border);border-radius:8px;padding:6px 13px;font-size:13px;cursor:pointer}
+
+/* ── Toast ── */
+#toast{position:fixed;bottom:22px;right:22px;background:#1a1d23;color:#fff;padding:9px 16px;border-radius:10px;font-size:13px;z-index:9999;transform:translateY(60px);opacity:0;transition:all .3s;display:flex;align-items:center;gap:8px;pointer-events:none}
 #toast.show{transform:translateY(0);opacity:1}
 #toast.success i{color:var(--green)}
 #toast.error i{color:var(--red)}
+#toast.info i{color:var(--orange)}
 
-/* Upload progress overlay */
-.upload-progress{background:var(--accent-l);border-radius:8px;padding:8px 12px;font-size:12px;color:var(--accent);display:flex;align-items:center;gap:8px;margin:0 12px 8px}
-.upload-progress.hidden{display:none}
-
-::-webkit-scrollbar{width:5px}
+/* ── Scrollbar ── */
+::-webkit-scrollbar{width:4px;height:4px}
 ::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
-.spinner{width:16px;height:16px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+
+/* ── Misc ── */
+.spinner{width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;display:inline-block}
+.sp-dark{border-color:rgba(37,99,235,.2);border-top-color:var(--accent)}
 @keyframes spin{to{transform:rotate(360deg)}}
-.spinner-dark{width:14px;height:14px;border:2px solid rgba(37,99,235,.2);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+.badge-dot{width:7px;height:7px;background:var(--green);border-radius:50%;display:inline-block;margin-right:4px}
 </style>
 </head>
 <body>
 
-<!-- ═══════════════ SIDEBAR ═══════════════ -->
+<!-- ════════════════════ SIDEBAR ════════════════════ -->
 <div id="sidebar">
-  <div class="sb-header">
+  <div class="sb-head">
     <div class="sb-logo">
-      <div class="sb-logo-icon"><i class="fas fa-brain"></i></div>
-      <span class="sb-logo-text">RAG 知识库</span>
+      <div class="sb-logo-ico"><i class="fas fa-brain"></i></div>
+      <span class="sb-logo-txt">RAG 知识库</span>
     </div>
-    <div class="sb-sub">智能问答 · 知识管理</div>
+    <div class="sb-logo-sub">智能问答 · 知识管理</div>
   </div>
 
-  <div class="stats-grid">
-    <div class="stat-card">
-      <div class="stat-val" id="stat-docs">0</div>
-      <div class="stat-lbl">文档数量</div>
-      <div class="stat-bdg bdg-g">↑ 知识库</div>
+  <!-- Stats -->
+  <div class="sb-stats">
+    <div class="sb-stat">
+      <div class="sb-stat-v" id="stat-docs">0</div>
+      <div class="sb-stat-l">文档数量</div>
+      <div class="sb-stat-b" style="color:var(--green)">↑ 知识库</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-val" id="stat-chunks">0</div>
-      <div class="stat-lbl">知识片段</div>
-      <div class="stat-bdg bdg-o">→ 向量化</div>
+    <div class="sb-stat">
+      <div class="sb-stat-v" id="stat-chunks">0</div>
+      <div class="sb-stat-l">知识片段</div>
+      <div class="sb-stat-b" style="color:var(--orange)">→ 向量化</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-val" id="stat-chats">0</div>
-      <div class="stat-lbl">问答次数</div>
-      <div class="stat-bdg bdg-g">↑ 累计</div>
+    <div class="sb-stat">
+      <div class="sb-stat-v" id="stat-chats">0</div>
+      <div class="sb-stat-l">问答次数</div>
+      <div class="sb-stat-b" style="color:var(--accent)">↑ 累计</div>
     </div>
-    <div class="stat-card">
-      <div class="stat-val" id="stat-cats">0</div>
-      <div class="stat-lbl">分类数量</div>
-      <div class="stat-bdg bdg-p">→ 分类</div>
+    <div class="sb-stat">
+      <div class="sb-stat-v" id="stat-cats">0</div>
+      <div class="sb-stat-l">分类数量</div>
+      <div class="sb-stat-b" style="color:var(--purple)">→ 分类</div>
     </div>
   </div>
 
-  <div class="sb-section">功能导航</div>
+  <div class="sb-nav" id="sb-nav">
+    <div class="sb-sec">功能导航</div>
 
-  <!-- 1. 新建对话 -->
-  <div class="nav-item" id="nav-new" onclick="newChat()">
-    <div class="nav-left">
-      <div class="nav-icon" style="background:var(--accent-l);color:var(--accent)"><i class="fas fa-plus"></i></div>
-      <div>
-        <div class="nav-lbl">新建对话</div>
-        <div class="nav-sub">开启全新问答会话</div>
+    <!-- 1. 新建对话 -->
+    <div class="nav-item" id="nav-new" onclick="newChat()">
+      <div class="nav-l">
+        <div class="nav-ico" style="background:var(--accent);color:#fff"><i class="fas fa-plus"></i></div>
+        <div class="nav-txt">
+          <div class="nav-lbl">新建对话</div>
+          <div class="nav-sub">开启全新问答会话</div>
+        </div>
+      </div>
+      <div class="nav-bdg nb-new">新建</div>
+    </div>
+
+    <!-- 2. 知识库管理 -->
+    <div class="nav-item" id="nav-kb" onclick="switchView('kb')">
+      <div class="nav-l">
+        <div class="nav-ico" style="background:var(--gl);color:var(--green)"><i class="fas fa-database"></i></div>
+        <div class="nav-txt">
+          <div class="nav-lbl">知识库管理</div>
+          <div class="nav-sub">文档管理 · 搜索 · 统计</div>
+        </div>
+      </div>
+      <div class="nav-bdg nb-green" id="nav-kb-bdg">0</div>
+    </div>
+
+    <!-- 3. 对话历史 (expandable in sidebar) -->
+    <div class="nav-item" id="nav-hist-toggle" onclick="toggleHistory()">
+      <div class="nav-l">
+        <div class="nav-ico" style="background:var(--ol);color:var(--orange)"><i class="fas fa-history"></i></div>
+        <div class="nav-txt">
+          <div class="nav-lbl">对话历史</div>
+          <div class="nav-sub">查看与恢复历史对话</div>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <div class="nav-bdg nb-orange" id="nav-hist-bdg">0</div>
+        <i class="fas fa-chevron-down" id="hist-chevron" style="font-size:10px;color:var(--tm);transition:transform .2s"></i>
       </div>
     </div>
-    <div class="nav-badge nb-up">新建</div>
-  </div>
 
-  <!-- 2. 知识库管理 -->
-  <div class="nav-item" id="nav-kb" onclick="openKbPanel()">
-    <div class="nav-left">
-      <div class="nav-icon" style="background:var(--green-l);color:var(--green)"><i class="fas fa-database"></i></div>
-      <div>
-        <div class="nav-lbl">知识库管理</div>
-        <div class="nav-sub">查看 · 管理已上传文档</div>
-      </div>
+    <!-- History list (collapsible) -->
+    <div id="hist-panel" style="margin:0 8px 6px;display:none">
+      <div id="hist-list-inner"></div>
     </div>
-    <div class="nav-badge nb-hot" id="nav-kb-badge">0</div>
-  </div>
 
-  <!-- 3. 对话历史 -->
-  <div class="nav-item" id="nav-history" onclick="openHistory()">
-    <div class="nav-left">
-      <div class="nav-icon" style="background:var(--orange-l);color:var(--orange)"><i class="fas fa-history"></i></div>
-      <div>
-        <div class="nav-lbl">对话历史</div>
-        <div class="nav-sub">查看所有历史记录</div>
-      </div>
-    </div>
-    <div class="nav-badge" style="background:var(--orange-l);color:var(--orange)" id="nav-history-badge">0</div>
-  </div>
+  </div><!-- /sb-nav -->
 
   <div class="sb-bottom">
-    <div style="font-size:11px;color:var(--tm);text-align:center">RAG System · Powered by GPT</div>
+    <div style="font-size:11px;color:var(--tm);text-align:center;display:flex;align-items:center;justify-content:center;gap:6px">
+      <span class="badge-dot"></span>RAG System · Powered by GPT
+    </div>
   </div>
-</div>
+</div><!-- /sidebar -->
 
-<!-- ═══════════════ MAIN ═══════════════ -->
+
+<!-- ════════════════════ MAIN ════════════════════ -->
 <div id="main">
-  <div class="main-header">
-    <h1>有什么想了解的？</h1>
-    <p>我已接入您的知识库 —— 文档全文向量化，实时语义检索，用自然语言直接提问。</p>
-  </div>
 
-  <div id="content">
-    <div id="chat-view">
-
-      <!-- Quick actions (hidden after first chat) -->
-      <div class="quick-actions" id="quick-actions">
-        <div class="gen-banner">
-          <div class="gen-banner-l">
-            <div class="gen-banner-icon"><i class="fas fa-chart-bar"></i></div>
-            <div>
-              <div class="gen-banner-title">生成知识库摘要报告</div>
-              <div class="gen-banner-sub">一键汇总所有文档的核心要点与知识图谱</div>
-            </div>
-          </div>
-          <button class="btn-primary" onclick="quickAsk('请为我生成一份完整的知识库内容摘要，包括各文档的主要内容和核心要点')">
-            <i class="fas fa-bolt"></i>生成摘要
-          </button>
-        </div>
-        <div class="quick-grid">
-          <div class="qcard" onclick="quickAsk('知识库中有哪些文档？请列出所有文档名称和简要介绍')">
-            <div class="qcard-icon">📚</div>
-            <div class="qcard-title">知识库概览</div>
-            <div class="qcard-sub">查看所有已收录的文档列表</div>
-          </div>
-          <div class="qcard" onclick="quickAsk('请分析知识库中最重要的知识点，并按主题分类整理')">
-            <div class="qcard-icon">🔍</div>
-            <div class="qcard-title">核心知识点</div>
-            <div class="qcard-sub">提取并整理关键知识</div>
-          </div>
-          <div class="qcard" onclick="quickAsk('知识库中有没有互相矛盾或重复的内容？请指出')">
-            <div class="qcard-icon">⚡</div>
-            <div class="qcard-title">内容分析</div>
-            <div class="qcard-sub">检测重复与矛盾内容</div>
-          </div>
-          <div class="qcard" onclick="quickAsk('根据知识库内容，你能提出哪些改进或补充建议？')">
-            <div class="qcard-icon">💡</div>
-            <div class="qcard-title">优化建议</div>
-            <div class="qcard-sub">获取知识库改进建议</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Messages -->
-      <div class="messages-area" id="messages"></div>
-
-      <!-- Report panel -->
-      <div class="report-panel" id="report-panel">
-        <div class="report-cards">
-          <div class="rcard" id="rcard-summary" onclick="selectReport('summary')">
-            <div class="rcard-icon">📋</div>
-            <div class="rcard-title">综合摘要报告</div>
-            <div class="rcard-sub">全库内容概述与要点</div>
-          </div>
-          <div class="rcard" id="rcard-analysis" onclick="selectReport('analysis')">
-            <div class="rcard-icon">📊</div>
-            <div class="rcard-title">深度分析报告</div>
-            <div class="rcard-sub">内容覆盖度与关联分析</div>
-          </div>
-          <div class="rcard" id="rcard-extract" onclick="selectReport('extract')">
-            <div class="rcard-icon">🔑</div>
-            <div class="rcard-title">关键信息提取</div>
-            <div class="rcard-sub">关键词、数据与行动项</div>
-          </div>
-        </div>
-        <div class="report-actions">
-          <button class="btn-cancel" onclick="closeReportPanel()">取消</button>
-          <button class="btn-primary" id="gen-report-btn" onclick="generateReport()"><i class="fas fa-file-alt"></i>生成报告</button>
-        </div>
-      </div>
-
-      <!-- Upload progress -->
-      <div class="upload-progress hidden" id="upload-progress">
-        <div class="spinner-dark"></div>
-        <span id="upload-progress-text">正在处理文件...</span>
-      </div>
-
-      <!-- Input area -->
-      <div class="chat-input-area">
-        <div class="chip-bar">
-          <div class="chip" onclick="quickAsk('帮我总结一下知识库的主要内容')"><i class="fas fa-chart-pie" style="color:var(--accent)"></i>内容总结</div>
-          <div class="chip" onclick="quickAsk('知识库里有什么关于技术的内容？')"><i class="fas fa-trophy" style="color:var(--orange)"></i>技术检索</div>
-          <div class="chip" onclick="quickAsk('请找出知识库中最常被提及的关键词')"><i class="fas fa-redo" style="color:var(--purple)"></i>高频关键词</div>
-          <div class="chip" onclick="quickAsk('知识库覆盖了哪些主题领域？')"><i class="fas fa-map" style="color:var(--red)"></i>主题领域</div>
-        </div>
-        <div class="input-wrapper">
-          <div class="file-preview-bar" id="file-preview-bar"></div>
-          <div class="input-actions">
-            <textarea id="chat-input" placeholder="向知识库提问，或上传文件添加到知识库..." rows="1"
-              onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
-            <div class="action-btns">
-              <!-- Upload files -->
-              <div class="icon-btn" title="上传文件（支持 PDF、Word、Excel、图片、TXT 等）">
-                <i class="fas fa-paperclip"></i>
-                <input type="file" id="file-upload" multiple
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.gif,.webp,.bmp"
-                  onchange="handleFilesSelected(event)"/>
-              </div>
-              <!-- Generate report -->
-              <div class="icon-btn" title="生成报告" onclick="toggleReportPanel()" id="report-btn">
-                <i class="fas fa-file-chart-line"></i>
-              </div>
-              <!-- Send -->
-              <button class="send-btn" id="send-btn" onclick="sendMessage()"><i class="fas fa-arrow-up"></i></button>
-            </div>
-          </div>
-        </div>
-      </div>
+  <!-- ─── CHAT VIEW ─── -->
+  <div class="view" id="view-chat">
+    <div class="chat-topbar">
+      <h1 id="chat-title">有什么想了解的？</h1>
+      <p>我已接入您的知识库 —— 文档全文向量化，实时语义检索，用自然语言直接提问。</p>
     </div>
-  </div>
-</div>
 
-<!-- ═══ HISTORY MODAL ═══ -->
-<div class="modal-overlay hidden" id="history-modal">
-  <div class="modal">
-    <div class="modal-header">
-      <h3><i class="fas fa-history" style="color:var(--accent);margin-right:8px"></i>对话历史</h3>
-      <div style="display:flex;gap:8px;align-items:center">
-        <button class="btn-outline" onclick="clearHistory()" style="padding:5px 12px;font-size:12px">
-          <i class="fas fa-trash"></i>清空
+    <!-- Quick actions -->
+    <div class="quick-zone" id="quick-zone">
+      <div class="gen-banner">
+        <div class="gen-banner-l">
+          <div class="gen-ico"><i class="fas fa-chart-bar"></i></div>
+          <div>
+            <div class="gen-title">生成知识库摘要报告</div>
+            <div class="gen-sub">一键汇总所有文档的核心要点与知识图谱</div>
+          </div>
+        </div>
+        <button class="btn-primary" onclick="quickAsk('请为我生成一份完整的知识库内容摘要，包括各文档的主要内容和核心要点')">
+          <i class="fas fa-bolt"></i>生成摘要
         </button>
-        <button class="modal-close" onclick="closeHistory()"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="qgrid">
+        <div class="qcard" onclick="quickAsk('知识库中有哪些文档？请列出所有文档名称和简要介绍')">
+          <div class="qcard-ico">📚</div><div class="qcard-t">知识库概览</div><div class="qcard-s">查看已收录的文档列表</div>
+        </div>
+        <div class="qcard" onclick="quickAsk('请分析知识库中最重要的知识点，并按主题分类整理')">
+          <div class="qcard-ico">🔍</div><div class="qcard-t">核心知识点</div><div class="qcard-s">提取并整理关键知识</div>
+        </div>
+        <div class="qcard" onclick="quickAsk('知识库中有没有互相矛盾或重复的内容？请指出')">
+          <div class="qcard-ico">⚡</div><div class="qcard-t">内容分析</div><div class="qcard-s">检测重复与矛盾内容</div>
+        </div>
+        <div class="qcard" onclick="quickAsk('根据知识库内容，你能提出哪些改进或补充建议？')">
+          <div class="qcard-ico">💡</div><div class="qcard-t">优化建议</div><div class="qcard-s">获取知识库改进建议</div>
+        </div>
       </div>
     </div>
-    <div class="modal-body" id="history-body"></div>
+
+    <!-- Messages -->
+    <div class="msgs" id="msgs"></div>
+
+    <!-- Report panel -->
+    <div class="report-panel" id="report-panel">
+      <div class="rcards">
+        <div class="rcard sel" id="rc-summary" onclick="selReport('summary')">
+          <div class="rcard-ico">📋</div><div class="rcard-t">综合摘要</div><div class="rcard-s">全库概述与要点</div>
+        </div>
+        <div class="rcard" id="rc-analysis" onclick="selReport('analysis')">
+          <div class="rcard-ico">📊</div><div class="rcard-t">深度分析</div><div class="rcard-s">覆盖度与关联分析</div>
+        </div>
+        <div class="rcard" id="rc-extract" onclick="selReport('extract')">
+          <div class="rcard-ico">🔑</div><div class="rcard-t">关键信息</div><div class="rcard-s">关键词·数据·行动项</div>
+        </div>
+      </div>
+      <div class="report-acts">
+        <button class="btn-cancel" onclick="closeReportPanel()">取消</button>
+        <button class="btn-primary" onclick="generateReport()"><i class="fas fa-file-alt"></i>生成报告</button>
+      </div>
+    </div>
+
+    <!-- Upload progress -->
+    <div class="upl-prog hidden" id="upl-prog">
+      <div class="spinner sp-dark"></div>
+      <span id="upl-prog-txt">处理文件中...</span>
+    </div>
+
+    <!-- Input -->
+    <div class="input-area">
+      <div class="chip-bar">
+        <div class="chip" onclick="quickAsk('帮我总结一下知识库的主要内容')"><i class="fas fa-chart-pie" style="color:var(--accent)"></i>内容总结</div>
+        <div class="chip" onclick="quickAsk('知识库里有什么关于技术的内容？')"><i class="fas fa-microchip" style="color:var(--orange)"></i>技术检索</div>
+        <div class="chip" onclick="quickAsk('请找出知识库中最常被提及的关键词')"><i class="fas fa-tags" style="color:var(--purple)"></i>高频关键词</div>
+        <div class="chip" onclick="quickAsk('知识库覆盖了哪些主题领域？')"><i class="fas fa-map" style="color:var(--green)"></i>主题领域</div>
+        <div class="chip" onclick="quickAsk('请对比分析知识库中不同文档的异同点')"><i class="fas fa-balance-scale" style="color:var(--red)"></i>对比分析</div>
+      </div>
+      <div class="input-wrap">
+        <div class="file-prev-bar" id="file-prev-bar"></div>
+        <div class="input-row">
+          <textarea id="chat-input" placeholder="向知识库提问，或上传文件扩充知识库..." rows="1"
+            onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+          <div class="act-btns">
+            <div class="ico-btn" title="上传文件（PDF/Word/Excel/图片/TXT等）">
+              <i class="fas fa-paperclip"></i>
+              <input type="file" id="file-upload" multiple
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.gif,.webp,.bmp"
+                onchange="handleFilesSelected(event)"/>
+            </div>
+            <div class="ico-btn" title="生成报告" id="rpt-btn" onclick="toggleReportPanel()">
+              <i class="fas fa-file-chart-line"></i>
+            </div>
+            <button class="send-btn" id="send-btn" onclick="sendMessage()">
+              <i class="fas fa-arrow-up" style="font-size:13px"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div><!-- /view-chat -->
+
+
+  <!-- ─── KB VIEW ─── -->
+  <div class="view hidden" id="view-kb">
+    <!-- Top bar -->
+    <div class="kb-topbar">
+      <div class="kb-topbar-inner">
+        <div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <button class="btn-outline" onclick="switchView('chat')" style="padding:5px 10px;font-size:12px">
+              <i class="fas fa-arrow-left"></i>返回问答
+            </button>
+            <div>
+              <div class="kb-title">知识库管理</div>
+              <div class="kb-subtitle">管理文档资料，系统自动向量化，支持语义检索</div>
+            </div>
+          </div>
+        </div>
+        <div class="kb-actions">
+          <button class="btn-outline" onclick="loadKbData()"><i class="fas fa-sync-alt"></i>刷新</button>
+          <button class="btn-primary" onclick="openKbUpload()"><i class="fas fa-upload"></i>上传文档</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="kb-stats-row" id="kb-stats-row">
+      <div class="kb-stat-card">
+        <div class="kb-stat-ico" style="background:var(--al);color:var(--accent)"><i class="fas fa-file-alt"></i></div>
+        <div><div class="kb-stat-v" id="kb-st-docs">0</div><div class="kb-stat-l">文档总数</div></div>
+      </div>
+      <div class="kb-stat-card">
+        <div class="kb-stat-ico" style="background:var(--gl);color:var(--green)"><i class="fas fa-puzzle-piece"></i></div>
+        <div><div class="kb-stat-v" id="kb-st-chunks">0</div><div class="kb-stat-l">知识片段</div></div>
+      </div>
+      <div class="kb-stat-card">
+        <div class="kb-stat-ico" style="background:var(--pl);color:var(--purple)"><i class="fas fa-tags"></i></div>
+        <div><div class="kb-stat-v" id="kb-st-cats">0</div><div class="kb-stat-l">分类数量</div></div>
+      </div>
+      <div class="kb-stat-card">
+        <div class="kb-stat-ico" style="background:var(--ol);color:var(--orange)"><i class="fas fa-hdd"></i></div>
+        <div><div class="kb-stat-v" id="kb-st-size">0</div><div class="kb-stat-l">总大小</div></div>
+      </div>
+    </div>
+
+    <!-- Toolbar: search + filter -->
+    <div class="kb-toolbar">
+      <div class="kb-search">
+        <i class="fas fa-search" style="color:var(--tm);font-size:13px"></i>
+        <input id="kb-search-input" placeholder="搜索文档名称、分类或内容预览..." oninput="filterDocs()"/>
+        <span id="kb-search-clear" style="cursor:pointer;color:var(--tm);font-size:12px;display:none" onclick="clearSearch()">
+          <i class="fas fa-times-circle"></i>
+        </span>
+      </div>
+      <div class="kb-filter" id="kb-filter-bar">
+        <div class="filter-btn active" data-cat="全部" onclick="setCatFilter(this,'全部')">全部</div>
+      </div>
+    </div>
+
+    <!-- Bulk action bar -->
+    <div class="kb-bulk-bar" id="kb-bulk-bar">
+      <i class="fas fa-check-square" style="color:var(--accent)"></i>
+      <span id="kb-sel-count">已选 0 项</span>
+      <button class="btn-danger" onclick="bulkDelete()" style="padding:4px 12px;font-size:12px">
+        <i class="fas fa-trash"></i>批量删除
+      </button>
+      <button class="btn-cancel" onclick="clearSelection()" style="padding:4px 12px;font-size:12px">取消</button>
+    </div>
+
+    <!-- Upload zone (inline, shown when empty) -->
+    <div class="kb-upload-zone hidden" id="kb-empty-zone"
+      onclick="document.getElementById('kb-file-input').click()"
+      ondragover="kbDragOver(event)" ondragleave="kbDragLeave(event)" ondrop="kbDrop(event)">
+      <div class="kbuz-ico"><i class="fas fa-cloud-upload-alt"></i></div>
+      <p style="font-size:14px;font-weight:600;margin-bottom:6px">拖拽文件到此或点击上传</p>
+      <p style="font-size:12px;color:var(--tm)">支持 PDF · Word · Excel · 图片 · TXT · Markdown · CSV</p>
+      <input type="file" id="kb-file-input" multiple
+        accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.gif,.webp,.bmp"
+        style="display:none" onchange="handleKbFiles(event)"/>
+    </div>
+
+    <!-- Doc table -->
+    <div class="kb-body" id="kb-body">
+      <table class="doc-table" id="doc-table">
+        <thead>
+          <tr>
+            <th style="width:32px"><input type="checkbox" id="check-all" class="doc-check" onchange="toggleAllCheck(this)"/></th>
+            <th>文档名称</th>
+            <th>分类</th>
+            <th>片段数</th>
+            <th>大小</th>
+            <th>上传时间</th>
+            <th style="width:90px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="doc-tbody"></tbody>
+      </table>
+    </div>
+  </div><!-- /view-kb -->
+
+</div><!-- /main -->
+
+
+<!-- ─── DOC DETAIL PANEL ─── -->
+<div class="doc-detail-overlay hidden" id="doc-detail-overlay" onclick="closeDetail(event)">
+  <div class="doc-detail-panel">
+    <div class="ddp-head">
+      <div class="ddp-title" id="ddp-title">文档详情</div>
+      <button class="ddp-close" onclick="closeDetailPanel()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="ddp-meta" id="ddp-meta"></div>
+    <div class="ddp-body">
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tm);margin-bottom:8px">内容预览（前 3000 字）</div>
+      <div class="ddp-content" id="ddp-content"></div>
+    </div>
+    <div class="ddp-footer">
+      <button class="btn-primary" id="ddp-ask-btn" onclick="askAboutDoc()">
+        <i class="fas fa-comments"></i>就此文档提问
+      </button>
+      <button class="btn-danger" id="ddp-del-btn" onclick="deleteCurrentDoc()">
+        <i class="fas fa-trash"></i>删除
+      </button>
+    </div>
   </div>
 </div>
 
-<!-- ═══ KB PANEL MODAL ═══ -->
-<div class="modal-overlay hidden" id="kb-modal">
-  <div class="modal" style="width:680px">
-    <div class="modal-header">
-      <h3><i class="fas fa-database" style="color:var(--green);margin-right:8px"></i>知识库管理</h3>
-      <button class="modal-close" onclick="closeKbPanel()"><i class="fas fa-times"></i></button>
-    </div>
-    <div class="modal-body" id="kb-body" style="padding:16px 20px">
-      <div id="doc-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"></div>
-    </div>
-  </div>
-</div>
-
-<!-- ═══ TOAST ═══ -->
+<!-- ─── TOAST ─── -->
 <div id="toast"><i class="fas fa-check-circle"></i><span id="toast-msg"></span></div>
 
-<script>
-// ═══════════════════════════════════════════════════════════
-// State
-// ═══════════════════════════════════════════════════════════
-let isStreaming = false
-let pendingFiles = []  // { file, name, status: 'pending'|'processing'|'done'|'error', id }
-let selectedReport = 'summary'
 
-// ═══════════════════════════════════════════════════════════
-// File type helpers
-// ═══════════════════════════════════════════════════════════
+<script>
+// ══════════════════════════════════════════════════════════════════
+// STATE
+// ══════════════════════════════════════════════════════════════════
+let isStreaming = false
+let pendingFiles = []
+let selReport = 'summary'
+let currentView = 'chat'
+let histOpen = false
+let allDocs = []
+let catFilter = '全部'
+let searchQ = ''
+let selectedDocIds = new Set()
+let detailDocId = null
+// session-based history: each "new chat" is a session
+let sessions = []   // [{id, title, msgs:[], timestamp}]
+let currentSessionId = null
+
+// ══════════════════════════════════════════════════════════════════
+// VIEW SWITCHING
+// ══════════════════════════════════════════════════════════════════
+function switchView(v) {
+  currentView = v
+  document.getElementById('view-chat').classList.toggle('hidden', v !== 'chat')
+  document.getElementById('view-kb').classList.toggle('hidden', v !== 'kb')
+  document.getElementById('nav-kb').classList.toggle('active', v === 'kb')
+  if (v === 'kb') loadKbData()
+}
+
+// ══════════════════════════════════════════════════════════════════
+// NEW CHAT
+// ══════════════════════════════════════════════════════════════════
+function newChat(restoreSession) {
+  switchView('chat')
+  // Save current session if has messages
+  const msgs = document.getElementById('msgs')
+  if (msgs.children.length > 0 && currentSessionId) {
+    const sess = sessions.find(s => s.id === currentSessionId)
+    if (sess) {
+      sess.msgs = Array.from(msgs.querySelectorAll('.msg')).map(el => ({
+        role: el.classList.contains('user') ? 'user' : 'assistant',
+        html: el.querySelector('.msg-cnt')?.innerHTML || '',
+        time: el.querySelector('.msg-time')?.textContent || '',
+        sources: Array.from(el.querySelectorAll('.src-tag')).map(t => t.textContent.trim()),
+        isReport: !!el.querySelector('.report-badge'),
+        reportBadgeHtml: el.querySelector('.report-badge')?.outerHTML || '',
+      }))
+    }
+  }
+
+  if (restoreSession) {
+    // Load that session
+    const sess = sessions.find(s => s.id === restoreSession)
+    if (!sess) return
+    currentSessionId = restoreSession
+    msgs.innerHTML = ''
+    document.getElementById('quick-zone').style.display = 'none'
+    document.getElementById('chat-title').textContent = sess.title || '对话记录'
+    sess.msgs.forEach(m => {
+      const div = document.createElement('div')
+      div.className = 'msg ' + m.role
+      const avIco = m.role === 'user' ? 'fa-user' : 'fa-robot'
+      let inner = ''
+      if (m.isReport && m.reportBadgeHtml) {
+        inner = \`\${m.reportBadgeHtml}<div class="msg-cnt">\${m.html}</div>\`
+      } else {
+        inner = \`<div class="msg-cnt">\${m.html}</div>\`
+      }
+      if (m.sources?.length) {
+        inner += '<div class="msg-srcs">' + m.sources.map(s => \`<span class="src-tag">\${s}</span>\`).join('') + '</div>'
+      }
+      inner += \`<div class="msg-time">\${m.time}</div>\`
+      div.innerHTML = \`<div class="msg-av"><i class="fas \${avIco}"></i></div><div class="msg-bbl">\${inner}</div>\`
+      msgs.appendChild(div)
+    })
+    msgs.scrollTop = msgs.scrollHeight
+    renderHistList()
+    return
+  }
+
+  // Brand new session
+  const id = 'sess-' + Date.now()
+  currentSessionId = id
+  sessions.unshift({ id, title: '新对话', msgs: [], timestamp: new Date().toISOString() })
+  // Keep max 50 sessions
+  if (sessions.length > 50) sessions.pop()
+
+  msgs.innerHTML = ''
+  document.getElementById('quick-zone').style.display = ''
+  document.getElementById('chat-title').textContent = '有什么想了解的？'
+  const input = document.getElementById('chat-input')
+  input.value = ''; input.style.height = 'auto'
+  pendingFiles = []; renderFilePreviews()
+  closeReportPanel()
+  renderHistList()
+  showToast('已开启新对话', 'success')
+}
+
+// ══════════════════════════════════════════════════════════════════
+// HISTORY PANEL (inline in sidebar)
+// ══════════════════════════════════════════════════════════════════
+function toggleHistory() {
+  histOpen = !histOpen
+  const panel = document.getElementById('hist-panel')
+  const chev = document.getElementById('hist-chevron')
+  panel.style.display = histOpen ? 'block' : 'none'
+  chev.style.transform = histOpen ? 'rotate(180deg)' : ''
+  document.getElementById('nav-hist-toggle').classList.toggle('active', histOpen)
+  if (histOpen) renderHistList()
+}
+
+function renderHistList() {
+  const container = document.getElementById('hist-list-inner')
+  const serverSessions = sessions.filter(s => s.msgs.length > 0 || s.id === currentSessionId)
+  if (!serverSessions.length) {
+    container.innerHTML = '<div class="hist-empty"><i class="fas fa-comment-slash" style="font-size:20px;opacity:.2;display:block;margin-bottom:6px"></i>暂无对话记录</div>'
+    return
+  }
+  container.innerHTML = ''
+
+  // Show max 8, then "more" button
+  const show = serverSessions.slice(0, 8)
+  show.forEach(sess => {
+    const isActive = sess.id === currentSessionId
+    const d = document.createElement('div')
+    d.className = 'hist-item' + (isActive ? ' active-sess' : '')
+    const time = new Date(sess.timestamp).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})
+    const msgCount = sess.msgs.length
+    d.innerHTML = \`
+      <div class="hist-item-q">\${sess.title || '新对话'}</div>
+      <div class="hist-item-meta">
+        <span>\${time}</span>
+        <span>\${msgCount} 条消息</span>
+        \${isActive ? '<span style="color:var(--accent)">● 当前</span>' : ''}
+      </div>
+      <button class="hist-item-del" onclick="deleteSession('\${sess.id}',event)" title="删除">
+        <i class="fas fa-times"></i>
+      </button>
+    \`
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('.hist-item-del')) return
+      newChat(sess.id)
+      if (window.innerWidth < 768) toggleHistory()
+    })
+    container.appendChild(d)
+  })
+
+  if (serverSessions.length > 8) {
+    const more = document.createElement('div')
+    more.className = 'hist-expand'
+    more.innerHTML = \`<i class="fas fa-ellipsis-h"></i>还有 \${serverSessions.length - 8} 条记录\`
+    more.onclick = () => showAllHistory()
+    container.appendChild(more)
+  }
+
+  // update badge
+  document.getElementById('nav-hist-bdg').textContent = serverSessions.length
+}
+
+function deleteSession(id, e) {
+  e.stopPropagation()
+  sessions = sessions.filter(s => s.id !== id)
+  if (currentSessionId === id) {
+    newChat()
+  }
+  renderHistList()
+  showToast('已删除对话', 'info')
+}
+
+function showAllHistory() {
+  // Switch to a full history list overlay (simple full-screen)
+  // For now, just expand the list
+  const container = document.getElementById('hist-list-inner')
+  const serverSessions = sessions.filter(s => s.msgs.length > 0 || s.id === currentSessionId)
+  container.innerHTML = ''
+  serverSessions.forEach(sess => {
+    const isActive = sess.id === currentSessionId
+    const d = document.createElement('div')
+    d.className = 'hist-item' + (isActive ? ' active-sess' : '')
+    const time = new Date(sess.timestamp).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})
+    d.innerHTML = \`
+      <div class="hist-item-q">\${sess.title || '新对话'}</div>
+      <div class="hist-item-meta"><span>\${time}</span><span>\${sess.msgs.length} 条</span>\${isActive ? '<span style="color:var(--accent)">● 当前</span>' : ''}</div>
+      <button class="hist-item-del" onclick="deleteSession('\${sess.id}',event)"><i class="fas fa-times"></i></button>
+    \`
+    d.addEventListener('click', (e) => {
+      if (e.target.closest('.hist-item-del')) return
+      newChat(sess.id)
+    })
+    container.appendChild(d)
+  })
+}
+
+// ══════════════════════════════════════════════════════════════════
+// KB DATA
+// ══════════════════════════════════════════════════════════════════
 const FILE_ICONS = {
-  pdf: {icon:'fa-file-pdf', color:'#ef4444'},
-  doc: {icon:'fa-file-word', color:'#2563eb'},
-  docx:{icon:'fa-file-word', color:'#2563eb'},
-  xls: {icon:'fa-file-excel', color:'#10b981'},
-  xlsx:{icon:'fa-file-excel', color:'#10b981'},
-  csv: {icon:'fa-file-csv', color:'#10b981'},
-  txt: {icon:'fa-file-alt', color:'#6b7280'},
-  md:  {icon:'fa-file-alt', color:'#6b7280'},
-  png: {icon:'fa-file-image', color:'#8b5cf6'},
-  jpg: {icon:'fa-file-image', color:'#8b5cf6'},
-  jpeg:{icon:'fa-file-image', color:'#8b5cf6'},
-  gif: {icon:'fa-file-image', color:'#8b5cf6'},
-  webp:{icon:'fa-file-image', color:'#8b5cf6'},
-  bmp: {icon:'fa-file-image', color:'#8b5cf6'},
+  pdf:{ico:'fa-file-pdf',col:'#ef4444',bg:'#fef2f2'},
+  doc:{ico:'fa-file-word',col:'#2563eb',bg:'#dbeafe'},
+  docx:{ico:'fa-file-word',col:'#2563eb',bg:'#dbeafe'},
+  xls:{ico:'fa-file-excel',col:'#10b981',bg:'#d1fae5'},
+  xlsx:{ico:'fa-file-excel',col:'#10b981',bg:'#d1fae5'},
+  csv:{ico:'fa-file-csv',col:'#10b981',bg:'#d1fae5'},
+  txt:{ico:'fa-file-alt',col:'#6b7280',bg:'#f3f4f6'},
+  md:{ico:'fa-file-code',col:'#6b7280',bg:'#f3f4f6'},
+  png:{ico:'fa-file-image',col:'#8b5cf6',bg:'#f5f3ff'},
+  jpg:{ico:'fa-file-image',col:'#8b5cf6',bg:'#f5f3ff'},
+  jpeg:{ico:'fa-file-image',col:'#8b5cf6',bg:'#f5f3ff'},
+  gif:{ico:'fa-file-image',col:'#8b5cf6',bg:'#f5f3ff'},
+  webp:{ico:'fa-file-image',col:'#8b5cf6',bg:'#f5f3ff'},
+  bmp:{ico:'fa-file-image',col:'#8b5cf6',bg:'#f5f3ff'},
 }
-function getFileIcon(name) {
-  const ext = name.split('.').pop().toLowerCase()
-  return FILE_ICONS[ext] || {icon:'fa-file', color:'#9ca3af'}
+function getFI(name) {
+  const ext = (name.split('.').pop()||'').toLowerCase()
+  return FILE_ICONS[ext] || {ico:'fa-file',col:'#9ca3af',bg:'#f3f4f6'}
 }
-function formatSize(bytes) {
-  if (bytes < 1024) return bytes + 'B'
-  if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + 'KB'
-  return (bytes/(1024*1024)).toFixed(1) + 'MB'
+function fmtSize(b) {
+  if (b < 1024) return b+'B'
+  if (b < 1048576) return (b/1024).toFixed(1)+'KB'
+  return (b/1048576).toFixed(1)+'MB'
+}
+function fmtTotalSize(bytes) {
+  if (bytes < 1024) return bytes+'B'
+  if (bytes < 1048576) return (bytes/1024).toFixed(0)+'KB'
+  return (bytes/1048576).toFixed(1)+'MB'
 }
 function getCategory(name) {
-  const ext = name.split('.').pop().toLowerCase()
+  const ext = (name.split('.').pop()||'').toLowerCase()
   if (['png','jpg','jpeg','gif','webp','bmp'].includes(ext)) return '图片资料'
   if (['xls','xlsx','csv'].includes(ext)) return '数据表格'
   if (['doc','docx'].includes(ext)) return '产品文档'
@@ -780,543 +1152,559 @@ function getCategory(name) {
   return '通用'
 }
 
-// ═══════════════════════════════════════════════════════════
-// File parsing (client-side text extraction)
-// ═══════════════════════════════════════════════════════════
-async function extractTextFromFile(file) {
-  const ext = file.name.split('.').pop().toLowerCase()
-
-  // Plain text files
-  if (['txt', 'md', 'csv'].includes(ext)) {
-    return new Promise((res, rej) => {
-      const reader = new FileReader()
-      reader.onload = e => res(e.target.result)
-      reader.onerror = rej
-      reader.readAsText(file)
-    })
-  }
-
-  // Images — send to LLM for OCR description
-  if (['png','jpg','jpeg','gif','webp','bmp'].includes(ext)) {
-    return new Promise((res, rej) => {
-      const reader = new FileReader()
-      reader.onload = async e => {
-        try {
-          const base64 = e.target.result  // data:image/...;base64,...
-          // Call vision API to extract text/description
-          const resp = await fetch('/api/vision', {
-            method: 'POST',
-            headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({ image: base64, fileName: file.name })
-          })
-          const d = await resp.json()
-          res(d.text || \`[图片文件: \${file.name}]\`)
-        } catch(e) { res(\`[图片文件: \${file.name}]\`) }
-      }
-      reader.onerror = rej
-      reader.readAsDataURL(file)
-    })
-  }
-
-  // PDF — read as ArrayBuffer and use text extraction via API
-  if (ext === 'pdf') {
-    return new Promise((res, rej) => {
-      const reader = new FileReader()
-      reader.onload = async e => {
-        try {
-          const b64 = btoa(String.fromCharCode(...new Uint8Array(e.target.result)))
-          const resp = await fetch('/api/parse-file', {
-            method: 'POST',
-            headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({ fileName: file.name, fileType: 'pdf', data: b64 })
-          })
-          const d = await resp.json()
-          res(d.text || \`[PDF文件: \${file.name}，内容解析失败]\`)
-        } catch(err) { res(\`[PDF文件: \${file.name}]\`) }
-      }
-      reader.onerror = rej
-      reader.readAsArrayBuffer(file)
-    })
-  }
-
-  // Word / Excel — send to server for parsing
-  if (['doc','docx','xls','xlsx'].includes(ext)) {
-    return new Promise((res, rej) => {
-      const reader = new FileReader()
-      reader.onload = async e => {
-        try {
-          const b64 = btoa(String.fromCharCode(...new Uint8Array(e.target.result)))
-          const resp = await fetch('/api/parse-file', {
-            method: 'POST',
-            headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({ fileName: file.name, fileType: ext, data: b64 })
-          })
-          const d = await resp.json()
-          res(d.text || \`[\${ext.toUpperCase()}文件: \${file.name}，内容已提取]\`)
-        } catch(err) { res(\`[\${ext.toUpperCase()}文件: \${file.name}]\`) }
-      }
-      reader.onerror = rej
-      reader.readAsArrayBuffer(file)
-    })
-  }
-
-  return \`[文件: \${file.name}]\`
+async function loadKbData() {
+  try {
+    const r = await fetch('/api/documents')
+    allDocs = await r.json()
+    renderKbStats()
+    renderCatFilters()
+    renderDocTable()
+  } catch(e) { showToast('加载失败: '+e.message,'error') }
 }
 
-// ═══════════════════════════════════════════════════════════
-// File selection & preview
-// ═══════════════════════════════════════════════════════════
-function handleFilesSelected(e) {
-  const files = Array.from(e.target.files)
-  e.target.value = ''
-  files.forEach(f => {
-    const id = 'f' + Date.now() + Math.random().toString(36).slice(2)
-    pendingFiles.push({ file: f, name: f.name, size: f.size, status: 'pending', id })
+function renderKbStats() {
+  const totalSize = allDocs.reduce((s,d) => s+d.size, 0)
+  const cats = new Set(allDocs.map(d=>d.category)).size
+  const chunks = allDocs.reduce((s,d) => s+d.chunkCount, 0)
+  document.getElementById('kb-st-docs').textContent = allDocs.length
+  document.getElementById('kb-st-chunks').textContent = chunks
+  document.getElementById('kb-st-cats').textContent = cats
+  document.getElementById('kb-st-size').textContent = fmtTotalSize(totalSize)
+}
+
+function renderCatFilters() {
+  const cats = [...new Set(allDocs.map(d => d.category))]
+  const bar = document.getElementById('kb-filter-bar')
+  bar.innerHTML = '<div class="filter-btn active" data-cat="全部" onclick="setCatFilter(this,\'全部\')">全部</div>'
+  cats.forEach(c => {
+    const b = document.createElement('div')
+    b.className = 'filter-btn'
+    b.dataset.cat = c
+    b.textContent = c
+    b.onclick = function(){ setCatFilter(this, c) }
+    bar.appendChild(b)
   })
-  renderFilePreviews()
+}
+function setCatFilter(el, cat) {
+  catFilter = cat
+  document.querySelectorAll('#kb-filter-bar .filter-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === cat))
+  renderDocTable()
+}
+function filterDocs() {
+  searchQ = document.getElementById('kb-search-input').value.trim().toLowerCase()
+  document.getElementById('kb-search-clear').style.display = searchQ ? 'inline' : 'none'
+  renderDocTable()
+}
+function clearSearch() {
+  document.getElementById('kb-search-input').value = ''
+  searchQ = ''
+  document.getElementById('kb-search-clear').style.display = 'none'
+  renderDocTable()
 }
 
-function renderFilePreviews() {
-  const bar = document.getElementById('file-preview-bar')
-  if (!pendingFiles.length) { bar.innerHTML = ''; return }
-  bar.innerHTML = pendingFiles.map(f => {
-    const fi = getFileIcon(f.name)
-    const statusIcon = f.status === 'processing' ? '<span class="spinner-dark" style="width:12px;height:12px"></span>'
-      : f.status === 'done' ? '<i class="fas fa-check" style="color:var(--green);font-size:10px"></i>'
-      : f.status === 'error' ? '<i class="fas fa-exclamation-circle" style="color:var(--red);font-size:10px"></i>'
-      : ''
-    return \`<div class="file-chip \${f.status}" id="chip-\${f.id}">
-      <i class="fas \${fi.icon} file-chip-icon" style="color:\${fi.color}"></i>
-      <span class="file-chip-name" title="\${f.name}">\${f.name}</span>
-      <span class="file-chip-size">\${formatSize(f.size)}</span>
-      \${statusIcon}
-      \${f.status !== 'processing' ? \`<button class="file-chip-del" onclick="removeFile('\${f.id}')"><i class="fas fa-times"></i></button>\` : ''}
-    </div>\`
+function renderDocTable() {
+  const tbody = document.getElementById('doc-tbody')
+  const emptyZone = document.getElementById('kb-empty-zone')
+  if (!allDocs.length) {
+    tbody.innerHTML = ''
+    emptyZone.classList.remove('hidden')
+    document.getElementById('doc-table').style.display = 'none'
+    return
+  }
+  emptyZone.classList.add('hidden')
+  document.getElementById('doc-table').style.display = ''
+
+  let filtered = allDocs
+  if (catFilter !== '全部') filtered = filtered.filter(d => d.category === catFilter)
+  if (searchQ) filtered = filtered.filter(d =>
+    d.name.toLowerCase().includes(searchQ) ||
+    d.category.toLowerCase().includes(searchQ) ||
+    d.preview.toLowerCase().includes(searchQ)
+  )
+
+  if (!filtered.length) {
+    tbody.innerHTML = \`<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--tm)">
+      <i class="fas fa-search" style="font-size:24px;opacity:.2;display:block;margin-bottom:8px"></i>
+      未找到匹配的文档
+    </td></tr>\`
+    return
+  }
+
+  tbody.innerHTML = filtered.map(d => {
+    const fi = getFI(d.name)
+    const date = new Date(d.createdAt).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit',year:'2-digit'})
+    const checked = selectedDocIds.has(d.id)
+    return \`<tr>
+      <td><input type="checkbox" class="doc-check" \${checked?'checked':''} onchange="toggleCheck('\${d.id}',this)"/></td>
+      <td>
+        <div class="doc-ico-cell">
+          <div class="doc-ico-wrap" style="background:\${fi.bg}"><i class="fas \${fi.ico}" style="color:\${fi.col}"></i></div>
+          <div>
+            <div class="doc-name-cell" title="\${d.name}">\${d.name}</div>
+            <div class="doc-preview-cell">\${d.preview}</div>
+          </div>
+        </div>
+      </td>
+      <td><span class="cat-badge \${d.category}">\${d.category}</span></td>
+      <td style="color:var(--ts)">\${d.chunkCount}</td>
+      <td style="color:var(--ts)">\${fmtSize(d.size)}</td>
+      <td style="color:var(--ts)">\${date}</td>
+      <td>
+        <div class="row-actions">
+          <button class="row-btn preview" title="预览详情" onclick="openDetail('\${d.id}')"><i class="fas fa-eye"></i></button>
+          <button class="row-btn ask" title="就此文档提问" onclick="askDoc('\${d.name}')"><i class="fas fa-comments"></i></button>
+          <button class="row-btn del" title="删除" onclick="deleteDocById('\${d.id}','\${d.name}')"><i class="fas fa-trash"></i></button>
+        </div>
+      </td>
+    </tr>\`
   }).join('')
 }
 
-function removeFile(id) {
-  pendingFiles = pendingFiles.filter(f => f.id !== id)
-  renderFilePreviews()
+// Checkbox selection
+function toggleCheck(id, el) {
+  if (el.checked) selectedDocIds.add(id)
+  else selectedDocIds.delete(id)
+  updateBulkBar()
 }
-
-// ═══════════════════════════════════════════════════════════
-// Process & upload pending files to knowledge base
-// ═══════════════════════════════════════════════════════════
-async function processPendingFiles() {
-  const toProcess = pendingFiles.filter(f => f.status === 'pending')
-  if (!toProcess.length) return
-
-  const progressEl = document.getElementById('upload-progress')
-  const progressText = document.getElementById('upload-progress-text')
-  progressEl.classList.remove('hidden')
-
-  let done = 0
-  for (const pf of toProcess) {
-    pf.status = 'processing'
-    renderFilePreviews()
-    progressText.textContent = \`正在处理 \${pf.name} (\${done+1}/\${toProcess.length})...\`
-    try {
-      const text = await extractTextFromFile(pf.file)
-      const resp = await fetch('/api/documents', {
-        method: 'POST',
-        headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({
-          name: pf.name,
-          content: text,
-          category: getCategory(pf.name),
-          fileType: pf.name.split('.').pop().toLowerCase()
-        })
-      })
-      const d = await resp.json()
-      if (d.error) throw new Error(d.error)
-      pf.status = 'done'
-      done++
-    } catch(e) {
-      pf.status = 'error'
-      showToast('处理失败: ' + pf.name, 'error')
+function toggleAllCheck(el) {
+  const checkboxes = document.querySelectorAll('#doc-tbody .doc-check')
+  checkboxes.forEach(cb => {
+    cb.checked = el.checked
+    const row = cb.closest('tr')
+    const btn = row.querySelector('.row-btn.del')
+    // find doc id from delete button onclick
+    const onclick = btn?.getAttribute('onclick') || ''
+    const match = onclick.match(/'([^']+)'/)
+    if (match) {
+      if (el.checked) selectedDocIds.add(match[1])
+      else selectedDocIds.delete(match[1])
     }
-    renderFilePreviews()
+  })
+  updateBulkBar()
+}
+function clearSelection() {
+  selectedDocIds.clear()
+  document.querySelectorAll('#doc-tbody .doc-check').forEach(cb => cb.checked = false)
+  const all = document.getElementById('check-all')
+  if (all) all.checked = false
+  updateBulkBar()
+}
+function updateBulkBar() {
+  const bar = document.getElementById('kb-bulk-bar')
+  if (selectedDocIds.size > 0) {
+    bar.classList.add('show')
+    document.getElementById('kb-sel-count').textContent = \`已选 \${selectedDocIds.size} 项\`
+  } else {
+    bar.classList.remove('show')
   }
-
-  progressEl.classList.add('hidden')
+}
+async function bulkDelete() {
+  if (!confirm(\`确定删除选中的 \${selectedDocIds.size} 个文档？此操作不可撤销。\`)) return
+  for (const id of selectedDocIds) {
+    await fetch('/api/documents/'+id, { method:'DELETE' })
+  }
+  selectedDocIds.clear()
+  updateBulkBar()
+  showToast('批量删除完成', 'success')
+  loadKbData()
   loadStats()
-  if (done > 0) showToast(\`已成功添加 \${done} 个文件到知识库\`, 'success')
-
-  // Auto-clear done files after 3s
-  setTimeout(() => {
-    pendingFiles = pendingFiles.filter(f => f.status !== 'done')
-    renderFilePreviews()
-  }, 3000)
 }
-
-// ═══════════════════════════════════════════════════════════
-// Report panel
-// ═══════════════════════════════════════════════════════════
-function toggleReportPanel() {
-  const p = document.getElementById('report-panel')
-  const isShow = p.classList.contains('show')
-  p.classList.toggle('show', !isShow)
-  document.getElementById('report-btn').classList.toggle('icon-btn', isShow)
-  if (!isShow) selectReport('summary')
+async function deleteDocById(id, name) {
+  if (!confirm(\`确定删除「\${name}」？\`)) return
+  await fetch('/api/documents/'+id, { method:'DELETE' })
+  showToast('已删除「'+name+'」','success')
+  loadKbData(); loadStats()
 }
-function closeReportPanel() {
-  document.getElementById('report-panel').classList.remove('show')
-}
-function selectReport(type) {
-  selectedReport = type
-  document.querySelectorAll('.rcard').forEach(el => el.classList.remove('selected'))
-  document.getElementById('rcard-' + type).classList.add('selected')
-}
-async function generateReport() {
-  closeReportPanel()
-  document.getElementById('quick-actions').style.display = 'none'
-  isStreaming = true
-  document.getElementById('send-btn').disabled = true
-
-  const reportNames = {summary:'综合摘要报告', analysis:'深度分析报告', extract:'关键信息提取报告'}
-  renderMsg({ role:'user', content:\`📊 生成\${reportNames[selectedReport]}\`, timestamp: new Date().toISOString() })
-  addTypingIndicator('正在生成报告，请稍候...')
-
-  try {
-    const res = await fetch('/api/report', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ reportType: selectedReport })
-    })
-    if (!res.ok) { const e = await res.json(); throw new Error(e.error) }
-
-    const reader = res.body.getReader()
-    const dec = new TextDecoder()
-    let answer = '', contentEl = null
-    const msgId = 'msg-' + Date.now()
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      for (const line of dec.decode(value).split('\\n').filter(l => l.startsWith('data:'))) {
-        const payload = line.slice(5).trim()
-        if (!payload) continue
-        try {
-          const data = JSON.parse(payload)
-          if (data.type === 'start') {
-            document.getElementById('typing-indicator')?.remove()
-            const div = document.createElement('div')
-            div.className = 'msg assistant'
-            div.innerHTML = \`<div class="msg-avatar"><i class="fas fa-robot"></i></div>
-              <div class="msg-bubble">
-                <div class="report-badge"><i class="fas fa-file-alt" style="margin-right:4px"></i>\${reportNames[data.reportType]}</div>
-                <div class="msg-content" id="content-\${msgId}"></div>
-                <div class="msg-time" id="time-\${msgId}"></div>
-              </div>\`
-            document.getElementById('messages').appendChild(div)
-            contentEl = document.getElementById('content-' + msgId)
-          } else if (data.type === 'token' && contentEl) {
-            answer += data.token
-            contentEl.innerHTML = marked.parse ? marked.parse(answer) : answer
-            document.getElementById('messages').scrollTop = 99999
-          } else if (data.type === 'done') {
-            const t = document.getElementById('time-' + msgId)
-            if (t) t.textContent = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
-            loadStats()
-          }
-        } catch(e) {}
-      }
-    }
-  } catch(e) {
-    document.getElementById('typing-indicator')?.remove()
-    renderMsg({ role:'assistant', content:'❌ 报告生成失败: '+e.message, timestamp: new Date().toISOString() })
-  }
-  isStreaming = false
-  document.getElementById('send-btn').disabled = false
-}
-
-// ═══════════════════════════════════════════════════════════
-// Chat
-// ═══════════════════════════════════════════════════════════
-function handleKey(e) {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage() }
-}
-function autoResize(el) {
-  el.style.height = 'auto'
-  el.style.height = Math.min(el.scrollHeight, 100) + 'px'
-}
-function quickAsk(q) {
+function askDoc(name) {
+  switchView('chat')
+  const q = \`请针对文档「\${name}」中的内容，详细介绍其主要知识点和核心内容。\`
   document.getElementById('chat-input').value = q
   autoResize(document.getElementById('chat-input'))
   sendMessage()
 }
 
-async function sendMessage() {
-  if (isStreaming) return
-
-  // First process any pending files
-  const hasPending = pendingFiles.some(f => f.status === 'pending')
-  if (hasPending) {
-    await processPendingFiles()
-    // If input is empty after file upload, just return
-    const q = document.getElementById('chat-input').value.trim()
-    if (!q) return
+// ── Doc detail panel ──
+async function openDetail(id) {
+  detailDocId = id
+  document.getElementById('doc-detail-overlay').classList.remove('hidden')
+  document.getElementById('ddp-title').textContent = '加载中...'
+  document.getElementById('ddp-meta').innerHTML = ''
+  document.getElementById('ddp-content').textContent = ''
+  try {
+    const r = await fetch('/api/documents/'+id)
+    const d = await r.json()
+    const fi = getFI(d.name)
+    document.getElementById('ddp-title').textContent = d.name
+    document.getElementById('ddp-meta').innerHTML = \`
+      <div class="ddp-meta-item"><i class="fas fa-tag"></i>\${d.category}</div>
+      <div class="ddp-meta-item"><i class="fas fa-puzzle-piece"></i>\${d.chunkCount} 个知识片段</div>
+      <div class="ddp-meta-item"><i class="fas fa-hdd"></i>\${fmtSize(d.size)}</div>
+      <div class="ddp-meta-item"><i class="fas fa-clock"></i>\${new Date(d.createdAt).toLocaleString('zh-CN')}</div>
+      <div class="ddp-meta-item"><i class="fas \${fi.ico}" style="color:\${fi.col}"></i>\${(d.fileType||'').toUpperCase()}</div>
+    \`
+    document.getElementById('ddp-content').textContent = d.content
+  } catch(e) {
+    document.getElementById('ddp-title').textContent = '加载失败'
+    document.getElementById('ddp-content').textContent = e.message
   }
+}
+function closeDetailPanel() {
+  document.getElementById('doc-detail-overlay').classList.add('hidden')
+  detailDocId = null
+}
+function closeDetail(e) {
+  if (e.target.id === 'doc-detail-overlay') closeDetailPanel()
+}
+function askAboutDoc() {
+  const name = document.getElementById('ddp-title').textContent
+  closeDetailPanel()
+  askDoc(name)
+}
+async function deleteCurrentDoc() {
+  if (!detailDocId) return
+  const name = document.getElementById('ddp-title').textContent
+  if (!confirm(\`确定删除「\${name}」？\`)) return
+  await fetch('/api/documents/'+detailDocId, { method:'DELETE' })
+  closeDetailPanel()
+  showToast('已删除「'+name+'」','success')
+  loadKbData(); loadStats()
+}
 
-  const input = document.getElementById('chat-input')
-  const q = input.value.trim()
-  if (!q) return
+// ── KB Upload ──
+function openKbUpload() {
+  document.getElementById('kb-file-input').click()
+}
+async function handleKbFiles(e) {
+  const files = Array.from(e.target.files)
+  e.target.value = ''
+  if (!files.length) return
+  const prog = document.getElementById('upl-prog')
+  const progTxt = document.getElementById('upl-prog-txt')
+  // Switch back to chat to show progress? No, stay in KB view - show a local indicator
+  let done = 0
+  for (const f of files) {
+    progTxt.textContent = \`正在处理 \${f.name} (\${done+1}/\${files.length})...\`
+    prog.classList.remove('hidden')
+    try {
+      const text = await extractTextFromFile(f)
+      const resp = await fetch('/api/documents', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ name:f.name, content:text, category:getCategory(f.name), fileType:(f.name.split('.').pop()||'').toLowerCase() })
+      })
+      const d = await resp.json()
+      if (d.error) throw new Error(d.error)
+      done++
+    } catch(err) { showToast('处理失败: '+f.name,'error') }
+  }
+  prog.classList.add('hidden')
+  if (done > 0) showToast(\`已添加 \${done} 个文档\`,'success')
+  loadKbData(); loadStats()
+}
+function kbDragOver(e) { e.preventDefault(); e.currentTarget.classList.add('drag') }
+function kbDragLeave(e) { e.currentTarget.classList.remove('drag') }
+async function kbDrop(e) {
+  e.preventDefault(); e.currentTarget.classList.remove('drag')
+  const files = Array.from(e.dataTransfer.files)
+  const fakeEvt = { target: { files }, }
+  await handleKbFiles({ target: { files }, })
+}
 
+// ══════════════════════════════════════════════════════════════════
+// FILE PARSING
+// ══════════════════════════════════════════════════════════════════
+async function extractTextFromFile(file) {
+  const ext = (file.name.split('.').pop()||'').toLowerCase()
+  if (['txt','md','csv'].includes(ext)) {
+    return new Promise((res,rej) => {
+      const r = new FileReader(); r.onload = e => res(e.target.result); r.onerror = rej; r.readAsText(file)
+    })
+  }
+  if (['png','jpg','jpeg','gif','webp','bmp'].includes(ext)) {
+    return new Promise((res,rej) => {
+      const r = new FileReader()
+      r.onload = async e => {
+        try {
+          const resp = await fetch('/api/vision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:e.target.result,fileName:file.name})})
+          const d = await resp.json(); res(d.text || \`[图片: \${file.name}]\`)
+        } catch(e2) { res(\`[图片: \${file.name}]\`) }
+      }; r.onerror = rej; r.readAsDataURL(file)
+    })
+  }
+  return new Promise((res,rej) => {
+    const r = new FileReader()
+    r.onload = async e => {
+      try {
+        const b64 = btoa(String.fromCharCode(...new Uint8Array(e.target.result)))
+        const resp = await fetch('/api/parse-file',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileName:file.name,fileType:ext,data:b64})})
+        const d = await resp.json(); res(d.text || \`[\${ext.toUpperCase()}: \${file.name}]\`)
+      } catch(e2) { res(\`[\${ext.toUpperCase()}: \${file.name}]\`) }
+    }; r.onerror = rej; r.readAsArrayBuffer(file)
+  })
+}
+
+// ══════════════════════════════════════════════════════════════════
+// FILE PREVIEW (in chat input)
+// ══════════════════════════════════════════════════════════════════
+function handleFilesSelected(e) {
+  Array.from(e.target.files).forEach(f => {
+    const id = 'f'+Date.now()+Math.random().toString(36).slice(2)
+    pendingFiles.push({file:f,name:f.name,size:f.size,status:'pending',id})
+  })
+  e.target.value = ''
+  renderFilePreviews()
+}
+function renderFilePreviews() {
+  const bar = document.getElementById('file-prev-bar')
+  if (!pendingFiles.length) { bar.innerHTML = ''; return }
+  bar.innerHTML = pendingFiles.map(f => {
+    const fi = getFI(f.name)
+    const statusIco = f.status==='processing' ? '<span class="spinner sp-dark" style="width:11px;height:11px"></span>'
+      : f.status==='done' ? '<i class="fas fa-check" style="color:var(--green);font-size:10px"></i>'
+      : f.status==='error' ? '<i class="fas fa-exclamation-circle" style="color:var(--red);font-size:10px"></i>'
+      : ''
+    return \`<div class="f-chip \${f.status}" id="fchip-\${f.id}">
+      <i class="fas \${fi.ico} f-chip-ico" style="color:\${fi.col}"></i>
+      <span class="f-chip-nm" title="\${f.name}">\${f.name}</span>
+      <span class="f-chip-sz">\${fmtSize(f.size)}</span>
+      \${statusIco}
+      \${f.status!=='processing' ? \`<button class="f-chip-del" onclick="removeFile('\${f.id}')"><i class="fas fa-times"></i></button>\` : ''}
+    </div>\`
+  }).join('')
+}
+function removeFile(id) { pendingFiles = pendingFiles.filter(f=>f.id!==id); renderFilePreviews() }
+
+async function processPendingFiles() {
+  const toProcess = pendingFiles.filter(f=>f.status==='pending')
+  if (!toProcess.length) return
+  const prog = document.getElementById('upl-prog')
+  const progTxt = document.getElementById('upl-prog-txt')
+  prog.classList.remove('hidden')
+  let done = 0
+  for (const pf of toProcess) {
+    pf.status = 'processing'; renderFilePreviews()
+    progTxt.textContent = \`处理 \${pf.name} (\${done+1}/\${toProcess.length})...\`
+    try {
+      const text = await extractTextFromFile(pf.file)
+      const resp = await fetch('/api/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:pf.name,content:text,category:getCategory(pf.name),fileType:(pf.name.split('.').pop()||'').toLowerCase()})})
+      const d = await resp.json()
+      if (d.error) throw new Error(d.error)
+      pf.status = 'done'; done++
+    } catch(e) { pf.status = 'error'; showToast('处理失败: '+pf.name,'error') }
+    renderFilePreviews()
+  }
+  prog.classList.add('hidden')
+  loadStats()
+  if (done > 0) showToast(\`已添加 \${done} 个文档到知识库\`,'success')
+  setTimeout(() => { pendingFiles = pendingFiles.filter(f=>f.status!=='done'); renderFilePreviews() }, 3000)
+}
+
+// ══════════════════════════════════════════════════════════════════
+// REPORT PANEL
+// ══════════════════════════════════════════════════════════════════
+function toggleReportPanel() {
+  const p = document.getElementById('report-panel')
+  const b = document.getElementById('rpt-btn')
+  const show = !p.classList.contains('show')
+  p.classList.toggle('show', show)
+  b.classList.toggle('active-rpt', show)
+  if (show) selReport = 'summary'
+}
+function closeReportPanel() {
+  document.getElementById('report-panel').classList.remove('show')
+  document.getElementById('rpt-btn').classList.remove('active-rpt')
+}
+function selReportFn(type) {
+  selReport = type
+  document.querySelectorAll('.rcard').forEach(el=>el.classList.remove('sel'))
+  document.getElementById('rc-'+type).classList.add('sel')
+}
+// alias to match onclick
+function selReport(type) { selReportFn(type) }
+
+async function generateReport() {
+  closeReportPanel()
+  document.getElementById('quick-zone').style.display = 'none'
   isStreaming = true
   document.getElementById('send-btn').disabled = true
-  input.value = ''; input.style.height = 'auto'
-  document.getElementById('quick-actions').style.display = 'none'
-
-  renderMsg({ role:'user', content: q, timestamp: new Date().toISOString() })
-  addTypingIndicator()
-
+  const rNames = {summary:'综合摘要报告',analysis:'深度分析报告',extract:'关键信息提取报告'}
+  appendMsg('user', '📊 生成'+rNames[selReport])
+  addTyping('正在生成报告，请稍候...')
   try {
-    const res = await fetch('/api/chat', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ question: q })
-    })
-    if (!res.ok) { const e = await res.json(); throw new Error(e.error) }
-
-    const reader = res.body.getReader()
-    const dec = new TextDecoder()
-    let answer = '', contentEl = null
-    const msgId = 'msg-' + Date.now()
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      for (const line of dec.decode(value).split('\\n').filter(l => l.startsWith('data:'))) {
-        const payload = line.slice(5).trim()
-        if (!payload) continue
+    const res = await fetch('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reportType:selReport})})
+    if (!res.ok) { const e=await res.json(); throw new Error(e.error) }
+    const reader = res.body.getReader(); const dec = new TextDecoder()
+    let answer = '', contentEl = null; const msgId = 'msg-'+Date.now()
+    while(true) {
+      const {done,value} = await reader.read(); if (done) break
+      for (const line of dec.decode(value).split('\\n').filter(l=>l.startsWith('data:'))) {
+        const payload = line.slice(5).trim(); if (!payload) continue
         try {
           const data = JSON.parse(payload)
-          if (data.type === 'sources') {
-            document.getElementById('typing-indicator')?.remove()
-            renderMsg({ role:'assistant', content:'', sources: data.sources, timestamp: new Date().toISOString(), id: msgId })
-            contentEl = document.getElementById('content-' + msgId)
-          } else if (data.type === 'token' && contentEl) {
+          if (data.type==='start') {
+            document.getElementById('typing-ind')?.remove()
+            const div = document.createElement('div'); div.className = 'msg assistant'
+            div.innerHTML = \`<div class="msg-av"><i class="fas fa-robot"></i></div>
+              <div class="msg-bbl">
+                <div class="report-badge"><i class="fas fa-file-alt"></i>\${rNames[data.reportType]}</div>
+                <div class="msg-cnt" id="cnt-\${msgId}"></div>
+                <div class="msg-time" id="t-\${msgId}"></div>
+              </div>\`
+            document.getElementById('msgs').appendChild(div)
+            contentEl = document.getElementById('cnt-'+msgId)
+          } else if (data.type==='token' && contentEl) {
             answer += data.token
             contentEl.innerHTML = marked.parse ? marked.parse(answer) : answer
-            document.getElementById('messages').scrollTop = 99999
-          } else if (data.type === 'done') { loadStats() }
-        } catch(e) {}
+            document.getElementById('msgs').scrollTop = 99999
+          } else if (data.type==='done') {
+            const t = document.getElementById('t-'+msgId)
+            if (t) t.textContent = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
+            loadStats(); saveCurrentSession()
+          }
+        } catch(e){}
       }
     }
   } catch(e) {
-    document.getElementById('typing-indicator')?.remove()
-    renderMsg({ role:'assistant', content:'❌ 请求失败: '+e.message, timestamp: new Date().toISOString() })
+    document.getElementById('typing-ind')?.remove()
+    appendMsg('assistant','❌ 报告生成失败: '+e.message)
   }
-  isStreaming = false
-  document.getElementById('send-btn').disabled = false
-  input.focus()
+  isStreaming = false; document.getElementById('send-btn').disabled = false
 }
 
-function renderMsg(msg) {
-  const el = document.getElementById('messages')
-  const time = new Date(msg.timestamp).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
-  const isUser = msg.role === 'user'
-  const div = document.createElement('div')
-  div.className = 'msg ' + msg.role
-  let sourcesHtml = ''
-  if (msg.sources?.length) {
-    sourcesHtml = '<div class="msg-sources">' + msg.sources.map(s =>
-      \`<span class="source-tag"><i class="fas fa-link" style="margin-right:3px"></i>\${s}</span>\`).join('') + '</div>'
+// ══════════════════════════════════════════════════════════════════
+// CHAT
+// ══════════════════════════════════════════════════════════════════
+function handleKey(e) { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage()} }
+function autoResize(el) { el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,96)+'px' }
+function quickAsk(q) { document.getElementById('chat-input').value=q; autoResize(document.getElementById('chat-input')); sendMessage() }
+
+async function sendMessage() {
+  if (isStreaming) return
+  const hasPending = pendingFiles.some(f=>f.status==='pending')
+  if (hasPending) { await processPendingFiles(); if (!document.getElementById('chat-input').value.trim()) return }
+  const input = document.getElementById('chat-input'); const q = input.value.trim(); if (!q) return
+  isStreaming = true; document.getElementById('send-btn').disabled = true
+  input.value = ''; input.style.height = 'auto'
+  document.getElementById('quick-zone').style.display = 'none'
+  // Ensure session exists
+  if (!currentSessionId) newChat()
+
+  appendMsg('user', q)
+  addTyping()
+
+  try {
+    const res = await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})})
+    if (!res.ok) { const e=await res.json(); throw new Error(e.error) }
+    const reader = res.body.getReader(); const dec = new TextDecoder()
+    let answer='', contentEl=null; const msgId='msg-'+Date.now()
+    while(true) {
+      const {done,value} = await reader.read(); if(done) break
+      for (const line of dec.decode(value).split('\\n').filter(l=>l.startsWith('data:'))) {
+        const payload=line.slice(5).trim(); if(!payload) continue
+        try {
+          const data = JSON.parse(payload)
+          if (data.type==='sources') {
+            document.getElementById('typing-ind')?.remove()
+            const div = document.createElement('div'); div.className = 'msg assistant'
+            const srcs = data.sources?.length ? '<div class="msg-srcs">'+data.sources.map(s=>\`<span class="src-tag"><i class="fas fa-link" style="margin-right:3px;font-size:10px"></i>\${s}</span>\`).join('')+'</div>' : ''
+            div.innerHTML = \`<div class="msg-av"><i class="fas fa-robot"></i></div>
+              <div class="msg-bbl">
+                <div class="msg-cnt" id="cnt-\${msgId}"></div>
+                \${srcs}
+                <div class="msg-time" id="t-\${msgId}"></div>
+              </div>\`
+            document.getElementById('msgs').appendChild(div)
+            contentEl = document.getElementById('cnt-'+msgId)
+          } else if (data.type==='token' && contentEl) {
+            answer += data.token
+            contentEl.innerHTML = marked.parse ? marked.parse(answer) : answer
+            document.getElementById('msgs').scrollTop = 99999
+          } else if (data.type==='done') {
+            const t = document.getElementById('t-'+msgId)
+            if(t) t.textContent = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
+            loadStats(); saveCurrentSession()
+          }
+        } catch(e){}
+      }
+    }
+  } catch(e) {
+    document.getElementById('typing-ind')?.remove()
+    appendMsg('assistant','❌ 请求失败: '+e.message)
   }
-  const contentHtml = isUser ? msg.content.replace(/</g,'&lt;') : (marked.parse ? marked.parse(msg.content||'') : (msg.content||''))
-  div.innerHTML = \`
-    <div class="msg-avatar">\${isUser ? '<i class="fas fa-user"></i>' : '<i class="fas fa-robot"></i>'}</div>
-    <div class="msg-bubble">
-      <div class="msg-content" id="content-\${msg.id||''}">\${contentHtml}</div>
-      \${sourcesHtml}
-      <div class="msg-time">\${time}</div>
-    </div>\`
-  el.appendChild(div)
-  el.scrollTop = el.scrollHeight
-  return div
+  isStreaming = false; document.getElementById('send-btn').disabled = false; input.focus()
 }
 
-function addTypingIndicator(text = '正在检索知识库...') {
-  const el = document.getElementById('messages')
-  const div = document.createElement('div')
-  div.className = 'msg assistant'; div.id = 'typing-indicator'
-  div.innerHTML = \`<div class="msg-avatar"><i class="fas fa-robot"></i></div>
-    <div class="msg-bubble"><div class="msg-content">
-      <div class="thinking"><div class="typing-dots"><span></span><span></span><span></span></div>\${text}</div>
+function appendMsg(role, text) {
+  const el = document.getElementById('msgs')
+  const div = document.createElement('div'); div.className = 'msg '+role
+  const avIco = role==='user' ? 'fa-user' : 'fa-robot'
+  const cnt = role==='user' ? text.replace(/</g,'&lt;') : (marked.parse ? marked.parse(text) : text)
+  const time = new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})
+  div.innerHTML = \`<div class="msg-av"><i class="fas \${avIco}"></i></div>
+    <div class="msg-bbl"><div class="msg-cnt">\${cnt}</div><div class="msg-time">\${time}</div></div>\`
+  el.appendChild(div); el.scrollTop = el.scrollHeight
+}
+
+function addTyping(txt='正在检索知识库...') {
+  const el = document.getElementById('msgs')
+  const div = document.createElement('div'); div.className='msg assistant'; div.id='typing-ind'
+  div.innerHTML=\`<div class="msg-av"><i class="fas fa-robot"></i></div>
+    <div class="msg-bbl"><div class="msg-cnt">
+      <div class="thinking"><div class="typing-dots"><span></span><span></span><span></span></div>\${txt}</div>
     </div></div>\`
   el.appendChild(div); el.scrollTop = el.scrollHeight
 }
 
-// ═══════════════════════════════════════════════════════════
-// History modal
-// ═══════════════════════════════════════════════════════════
-async function openHistory() {
-  const modal = document.getElementById('history-modal')
-  modal.classList.remove('hidden')
-  const body = document.getElementById('history-body')
-  body.innerHTML = '<div class="history-empty"><div class="spinner-dark" style="margin:0 auto 10px"></div>加载中...</div>'
-  try {
-    const r = await fetch('/api/chat/history')
-    const history = await r.json()
-    if (!history.length) {
-      body.innerHTML = '<div class="history-empty"><i class="fas fa-history" style="font-size:32px;opacity:.2;display:block;margin-bottom:10px"></i>暂无对话记录</div>'
-      return
-    }
-    body.innerHTML = [...history].reverse().map(m => {
-      const isUser = m.role === 'user'
-      const isReport = m.type === 'report'
-      const time = new Date(m.timestamp).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
-      const roleLabel = isUser ? '用户' : (isReport ? '报告' : 'AI')
-      const roleClass = isUser ? 'user' : (isReport ? 'report' : 'assistant')
-      return \`<div class="history-item">
-        <div class="history-role \${roleClass}">\${isUser ? '<i class="fas fa-user"></i>' : '<i class="fas fa-robot"></i>'}</div>
-        <div class="history-content">
-          <div class="history-text">\${m.content.replace(/</g,'&lt;').replace(/\\n/g,' ')}</div>
-          <div class="history-meta">
-            <span>\${roleLabel}</span>
-            <span>\${time}</span>
-            \${m.sources?.length ? \`<span style="color:var(--accent)">\${m.sources.join(', ')}</span>\` : ''}
-          </div>
-        </div>
-      </div>\`
-    }).join('')
-  } catch(e) { body.innerHTML = '<div class="history-empty">加载失败</div>' }
-}
-function closeHistory() {
-  document.getElementById('history-modal').classList.add('hidden')
-}
-async function clearHistory() {
-  if (!confirm('确定清空所有对话记录？')) return
-  await fetch('/api/chat/history', { method:'DELETE' })
-  document.getElementById('messages').innerHTML = ''
-  document.getElementById('quick-actions').style.display = ''
-  await loadStats()
-  showToast('对话已清空', 'success')
-  closeHistory()
-}
-document.getElementById('history-modal').addEventListener('click', e => {
-  if (e.target.id === 'history-modal') closeHistory()
-})
-
-// ═══════════════════════════════════════════════════════════
-// KB panel
-// ═══════════════════════════════════════════════════════════
-const FILE_ICON_CLASS = {
-  pdf:'fa-file-pdf', doc:'fa-file-word', docx:'fa-file-word',
-  xls:'fa-file-excel', xlsx:'fa-file-excel', csv:'fa-file-csv',
-  txt:'fa-file-alt', md:'fa-file-alt',
-  png:'fa-file-image', jpg:'fa-file-image', jpeg:'fa-file-image', gif:'fa-file-image', webp:'fa-file-image',
-}
-async function openKbPanel() {
-  document.getElementById('kb-modal').classList.remove('hidden')
-  await loadKbDocs()
-}
-function closeKbPanel() {
-  document.getElementById('kb-modal').classList.add('hidden')
-}
-async function loadKbDocs() {
-  const grid = document.getElementById('doc-grid')
-  grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--tm)"><div class="spinner-dark" style="margin:0 auto 10px"></div>加载中...</div>'
-  try {
-    const r = await fetch('/api/documents')
-    const docs = await r.json()
-    if (!docs.length) {
-      grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--tm)"><i class="fas fa-database" style="font-size:36px;opacity:.2;display:block;margin-bottom:10px"></i>知识库为空，请通过底部输入框上传文件</div>'
-      return
-    }
-    grid.innerHTML = docs.map(d => {
-      const ext = d.fileType || (d.name.split('.').pop().toLowerCase())
-      const fi = getFileIcon(d.name)
-      const date = new Date(d.createdAt).toLocaleDateString('zh-CN')
-      const size = d.size > 1024 ? (d.size/1024).toFixed(1)+'KB' : d.size+'B'
-      return \`<div style="background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;align-items:flex-start;gap:10px">
-        <div style="width:36px;height:36px;border-radius:8px;background:#fff;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-          <i class="fas \${fi.icon}" style="color:\${fi.color};font-size:16px"></i>
-        </div>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="\${d.name}">\${d.name}</div>
-          <div style="font-size:11px;color:var(--tm);margin-top:2px">\${d.chunkCount} 片段 · \${size} · \${date}</div>
-          <div style="font-size:11px;margin-top:4px;display:flex;align-items:center;gap:6px">
-            <span style="background:var(--accent-l);color:var(--accent);padding:1px 7px;border-radius:20px">\${d.category}</span>
-          </div>
-        </div>
-        <button onclick="deleteDoc('\${d.id}','\${d.name}')" style="width:26px;height:26px;border:none;background:transparent;cursor:pointer;border-radius:6px;color:var(--tm);display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0" 
-          onmouseover="this.style.background='var(--red-l)';this.style.color='var(--red)'"
-          onmouseout="this.style.background='transparent';this.style.color='var(--tm)'">
-          <i class="fas fa-trash"></i>
-        </button>
-      </div>\`
-    }).join('')
-  } catch(e) { grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:var(--tm)">加载失败</div>' }
-}
-async function deleteDoc(id, name) {
-  if (!confirm('确定删除「' + name + '」？')) return
-  await fetch('/api/documents/' + id, { method: 'DELETE' })
-  showToast('已删除「' + name + '」', 'success')
-  loadKbDocs()
-  loadStats()
-}
-document.getElementById('kb-modal').addEventListener('click', e => {
-  if (e.target.id === 'kb-modal') closeKbPanel()
-})
-
-// ═══════════════════════════════════════════════════════════
-// New Chat
-// ═══════════════════════════════════════════════════════════
-function newChat() {
-  // Clear messages in the view
-  document.getElementById('messages').innerHTML = ''
-  // Reset quick actions
-  document.getElementById('quick-actions').style.display = ''
-  // Reset input
-  const input = document.getElementById('chat-input')
-  input.value = ''; input.style.height = 'auto'
-  // Clear pending files
-  pendingFiles = []
-  renderFilePreviews()
-  // Close report panel
-  closeReportPanel()
-  // Highlight nav-new briefly
-  document.getElementById('nav-new').classList.add('active')
-  setTimeout(() => document.getElementById('nav-new').classList.remove('active'), 600)
-  showToast('已开启新对话', 'success')
+function saveCurrentSession() {
+  if (!currentSessionId) return
+  const sess = sessions.find(s => s.id === currentSessionId)
+  if (!sess) return
+  const msgs = document.getElementById('msgs')
+  // Update title from first user message
+  const firstUser = msgs.querySelector('.msg.user .msg-cnt')
+  if (firstUser) {
+    sess.title = firstUser.textContent.trim().slice(0, 28) + (firstUser.textContent.length > 28 ? '...' : '')
+  }
+  sess.timestamp = new Date().toISOString()
+  if (histOpen) renderHistList()
+  document.getElementById('nav-hist-bdg').textContent = sessions.filter(s=>s.msgs.length>0||s.id===currentSessionId).length
 }
 
-// ═══════════════════════════════════════════════════════════
-// Stats
-// ═══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════════
+// STATS
+// ══════════════════════════════════════════════════════════════════
 async function loadStats() {
   try {
-    const r = await fetch('/api/stats')
-    const d = await r.json()
+    const r = await fetch('/api/stats'); const d = await r.json()
     document.getElementById('stat-docs').textContent = d.totalDocs
     document.getElementById('stat-chunks').textContent = d.totalChunks
     document.getElementById('stat-chats').textContent = d.chatCount
     document.getElementById('stat-cats').textContent = d.categories
-    // Update sidebar badges
-    document.getElementById('nav-kb-badge').textContent = d.totalDocs
-    document.getElementById('nav-history-badge').textContent = d.chatCount
-  } catch(e) {}
+    document.getElementById('nav-kb-bdg').textContent = d.totalDocs
+  } catch(e){}
 }
 
-// ═══════════════════════════════════════════════════════════
-// Toast
-// ═══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════════
+// TOAST
+// ══════════════════════════════════════════════════════════════════
 function showToast(msg, type='success') {
   const t = document.getElementById('toast')
-  t.querySelector('i').className = type === 'success' ? 'fas fa-check-circle' : 'fas fa-exclamation-circle'
-  t.className = 'show ' + type
+  const iconMap = {success:'fa-check-circle',error:'fa-exclamation-circle',info:'fa-info-circle'}
+  t.querySelector('i').className = 'fas '+(iconMap[type]||'fa-info-circle')
+  t.className = 'show '+type
   document.getElementById('toast-msg').textContent = msg
   clearTimeout(t._timer)
-  t._timer = setTimeout(() => t.classList.remove('show'), 3500)
+  t._timer = setTimeout(()=>t.classList.remove('show'), 3200)
 }
 
-// ═══════════════════════════════════════════════════════════
-// Init
-// ═══════════════════════════════════════════════════════════
+// ══════════════════════════════════════════════════════════════════
+// INIT
+// ══════════════════════════════════════════════════════════════════
 loadStats()
+newChat()
 </script>
 </body>
 </html>`)
+
 })
 
 export default app
