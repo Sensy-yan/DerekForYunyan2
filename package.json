@@ -12,7 +12,10 @@
     "@cloudflare/ai": "^1.2.2",
     "hono": "^4.12.5",
     "js-yaml": "^4.1.1",
-    "openai": "^6.27.0"
+    "mammoth": "^1.11.0",
+    "openai": "^6.27.0",
+    "pdf-parse": "^2.4.5",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@hono/vite-build": "^1.2.0",
