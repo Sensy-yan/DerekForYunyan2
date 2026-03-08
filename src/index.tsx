@@ -545,17 +545,19 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 
   <div class="sb-section">功能导航</div>
 
-  <div class="nav-item active" id="nav-chat">
+  <!-- 1. 新建对话 -->
+  <div class="nav-item" id="nav-new" onclick="newChat()">
     <div class="nav-left">
-      <div class="nav-icon" style="background:var(--accent-l);color:var(--accent)"><i class="fas fa-comments"></i></div>
+      <div class="nav-icon" style="background:var(--accent-l);color:var(--accent)"><i class="fas fa-plus"></i></div>
       <div>
-        <div class="nav-lbl">智能问答</div>
-        <div class="nav-sub">基于知识库的 AI 回答</div>
+        <div class="nav-lbl">新建对话</div>
+        <div class="nav-sub">开启全新问答会话</div>
       </div>
     </div>
-    <div class="nav-badge nb-up">AI</div>
+    <div class="nav-badge nb-up">新建</div>
   </div>
 
+  <!-- 2. 知识库管理 -->
   <div class="nav-item" id="nav-kb" onclick="openKbPanel()">
     <div class="nav-left">
       <div class="nav-icon" style="background:var(--green-l);color:var(--green)"><i class="fas fa-database"></i></div>
@@ -564,17 +566,19 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
         <div class="nav-sub">查看 · 管理已上传文档</div>
       </div>
     </div>
-    <div class="nav-badge nb-hot">管理</div>
+    <div class="nav-badge nb-hot" id="nav-kb-badge">0</div>
   </div>
 
+  <!-- 3. 对话历史 -->
   <div class="nav-item" id="nav-history" onclick="openHistory()">
     <div class="nav-left">
       <div class="nav-icon" style="background:var(--orange-l);color:var(--orange)"><i class="fas fa-history"></i></div>
       <div>
         <div class="nav-lbl">对话历史</div>
-        <div class="nav-sub">查看历史记录</div>
+        <div class="nav-sub">查看所有历史记录</div>
       </div>
     </div>
+    <div class="nav-badge" style="background:var(--orange-l);color:var(--orange)" id="nav-history-badge">0</div>
   </div>
 
   <div class="sb-bottom">
@@ -1185,7 +1189,7 @@ async function clearHistory() {
   await fetch('/api/chat/history', { method:'DELETE' })
   document.getElementById('messages').innerHTML = ''
   document.getElementById('quick-actions').style.display = ''
-  loadStats()
+  await loadStats()
   showToast('对话已清空', 'success')
   closeHistory()
 }
@@ -1256,6 +1260,28 @@ document.getElementById('kb-modal').addEventListener('click', e => {
 })
 
 // ═══════════════════════════════════════════════════════════
+// New Chat
+// ═══════════════════════════════════════════════════════════
+function newChat() {
+  // Clear messages in the view
+  document.getElementById('messages').innerHTML = ''
+  // Reset quick actions
+  document.getElementById('quick-actions').style.display = ''
+  // Reset input
+  const input = document.getElementById('chat-input')
+  input.value = ''; input.style.height = 'auto'
+  // Clear pending files
+  pendingFiles = []
+  renderFilePreviews()
+  // Close report panel
+  closeReportPanel()
+  // Highlight nav-new briefly
+  document.getElementById('nav-new').classList.add('active')
+  setTimeout(() => document.getElementById('nav-new').classList.remove('active'), 600)
+  showToast('已开启新对话', 'success')
+}
+
+// ═══════════════════════════════════════════════════════════
 // Stats
 // ═══════════════════════════════════════════════════════════
 async function loadStats() {
@@ -1266,6 +1292,9 @@ async function loadStats() {
     document.getElementById('stat-chunks').textContent = d.totalChunks
     document.getElementById('stat-chats').textContent = d.chatCount
     document.getElementById('stat-cats').textContent = d.categories
+    // Update sidebar badges
+    document.getElementById('nav-kb-badge').textContent = d.totalDocs
+    document.getElementById('nav-history-badge').textContent = d.chatCount
   } catch(e) {}
 }
 
