@@ -139,7 +139,7 @@ app.post('/api/documents', async (c) => {
     }
     const doc: Document = {
       id: crypto.randomUUID(), name, content,
-      category: category || '通用',
+      category: category || 'General',
       fileType: fileType || 'text',
       size: new TextEncoder().encode(content).length,
       createdAt: new Date().toISOString(),
@@ -194,11 +194,11 @@ app.post('/api/chat', async (c) => {
     scored.sort((a, b) => b.score - a.score)
     const topK = scored.slice(0, 5)
     const context = topK.length > 0
-      ? topK.map((s, i) => `[${i+1}] 来源: ${s.docName}\n${s.text}`).join('\n\n')
-      : '（知识库中暂无相关文档）'
+      ? topK.map((s, i) => `[${i+1}] Source: ${s.docName}\n${s.text}`).join('\n\n')
+      : '(No relevant documents in knowledge base)'
     const sources = [...new Set(topK.map(s => s.docName))]
 
-    const systemPrompt = `你是一个专业的知识库问答助手。请根据以下检索到的知识库内容回答用户问题。回答要简洁准确，如果知识库中没有相关内容，请诚实告知。\n\n知识库内容：\n${context}`
+    const systemPrompt = `You are a professional knowledge base Q&A assistant. Answer user questions based on the retrieved knowledge base content. Be concise and accurate. If there is no relevant content in the knowledge base, please say so honestly.\n\nKnowledge base content:\n${context}`
     const messages = [
       { role: 'system', content: systemPrompt },
       ...chatHistory.slice(-6).map(m => ({ role: m.role, content: m.content })),
@@ -212,11 +212,11 @@ app.post('/api/chat', async (c) => {
     // Check if LLM responded with error
     if (!upstream.ok) {
       const errBody = await upstream.text()
-      let errMsg = `LLM服务暂时不可用 (${upstream.status})`
+      let errMsg = `LLM service temporarily unavailable (${upstream.status})`
       try { errMsg = JSON.parse(errBody).detail || errMsg } catch {}
-      const fallback = `抱歉，AI服务暂时不可用。已找到以下相关文档：\n\n${
-        topK.slice(0,3).map((s, i) => `**${i+1}. 来源: ${s.docName}**\n${s.text.slice(0, 200)}...`).join('\n\n')
-      }\n\n_提示：${errMsg}_`
+      const fallback = `Sorry, the AI service is temporarily unavailable. Found the following related documents:\n\n${
+        topK.slice(0,3).map((s, i) => `**${i+1}. Source: ${s.docName}**\n${s.text.slice(0, 200)}...`).join('\n\n')
+      }\n\n_Note: ${errMsg}_`
       chatHistory.push({ role: 'user', content: question, timestamp: new Date().toISOString() })
       chatHistory.push({ role: 'assistant', content: fallback, sources, timestamp: new Date().toISOString() })
       const enc = new TextEncoder()
@@ -266,18 +266,18 @@ app.post('/api/report', async (c) => {
   try {
     const { reportType } = await c.req.json()
     const docs = Array.from(documents.values())
-    if (!docs.length) return c.json({ error: '知识库为空，请先上传文档' }, 400)
+    if (!docs.length) return c.json({ error: 'Knowledge base is empty, please upload documents first' }, 400)
     const apiKey = getApiKey(c.env)
 
     const docSummaries = docs.map(d => `【${d.name}】(${d.category})\n${d.content.slice(0, 600)}`).join('\n\n---\n\n')
     const reportPrompts: Record<string, string> = {
-      summary: `请为以下知识库内容生成一份完整的综合摘要报告，包括：\n1. 知识库整体概况\n2. 各文档核心内容摘要\n3. 主要知识点归纳\n4. 内容分类与主题分布\n\n请用Markdown格式输出，结构清晰。`,
-      analysis: `请对以下知识库内容进行深度分析报告，包括：\n1. 内容覆盖度分析\n2. 关键信息提取\n3. 知识关联性分析\n4. 存在的信息空白或不足\n5. 改进建议\n\n请用Markdown格式输出。`,
-      extract: `请从以下知识库内容中提取关键信息报告，包括：\n1. 高频关键词（Top 20）\n2. 核心概念与定义\n3. 重要数据与事实\n4. 行动项与建议\n\n请用Markdown格式输出。`,
+      summary: `Please generate a comprehensive summary report for the following knowledge base content, including:\n1. Overall knowledge base overview\n2. Core content summary of each document\n3. Key knowledge point summary\n4. Content classification and topic distribution\n\nOutput in Markdown format with clear structure.`,
+      analysis: `Please generate a deep analysis report for the following knowledge base content, including:\n1. Content coverage analysis\n2. Key information extraction\n3. Knowledge correlation analysis\n4. Information gaps or deficiencies\n5. Improvement suggestions\n\nOutput in Markdown format.`,
+      extract: `Please extract key information report from the following knowledge base content, including:\n1. High-frequency keywords (Top 20)\n2. Core concepts and definitions\n3. Important data and facts\n4. Action items and recommendations\n\nOutput in Markdown format.`,
     }
 
     const prompt = reportPrompts[reportType] || reportPrompts.summary
-    const systemPrompt = `你是一个专业的知识分析师，擅长从文档中提炼关键信息并生成结构化报告。\n\n知识库内容如下：\n\n${docSummaries}`
+    const systemPrompt = `You are a professional knowledge analyst, skilled at extracting key information from documents and generating structured reports.\n\nKnowledge base content:\n\n${docSummaries}`
     const messages = [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }]
 
     const upstream = await chatLLM(messages, apiKey, true)
@@ -286,10 +286,10 @@ app.post('/api/report', async (c) => {
     // Check if LLM responded with error
     if (!upstream.ok) {
       const errBody = await upstream.text()
-      let errMsg = `AI服务暂不可用 (${upstream.status})`
+      let errMsg = `AI service temporarily unavailable (${upstream.status})`
       try { errMsg = JSON.parse(errBody).detail || errMsg } catch {}
-      const fallbackReport = `# 知识库报告（离线摘要）\n\n> ⚠️ AI生成服务暂时不可用：${errMsg}\n\n以下是知识库原始内容摘要：\n\n${
-        docs.map((d, i) => `## ${i+1}. ${d.name}\n**分类：** ${d.category} | **大小：** ${Math.round(d.size/1024*10)/10}KB\n\n${d.content.slice(0,500)}${d.content.length>500?'...':''}`).join('\n\n---\n\n')
+      const fallbackReport = `# Knowledge Base Report (Offline Summary)\n\n> ⚠️ AI generation service temporarily unavailable: ${errMsg}\n\nThe following is the raw content summary of the knowledge base:\n\n${
+        docs.map((d, i) => `## ${i+1}. ${d.name}\n**Category:** ${d.category} | **Size:** ${Math.round(d.size/1024*10)/10}KB\n\n${d.content.slice(0,500)}${d.content.length>500?'...':''}`).join('\n\n---\n\n')
       }`
       const enc = new TextEncoder()
       const { readable: r2, writable: w2 } = new TransformStream()
@@ -347,7 +347,7 @@ app.post('/api/vision', async (c) => {
         messages: [{
           role: 'user',
           content: [
-            { type: 'text', text: `请详细描述并提取这张图片（文件名：${fileName}）中的所有文字内容、数据、图表信息。如果有表格请转为文字描述，如果有图表请说明其内容。输出格式为纯文本，便于后续检索。` },
+            { type: 'text', text: `Please describe and extract all text content, data, and chart information from this image (filename: ${fileName}). If there are tables, convert to text description; if there are charts, explain their content. Output in plain text for retrieval.` },
             { type: 'image_url', image_url: { url: image } }
           ]
         }],
@@ -355,10 +355,10 @@ app.post('/api/vision', async (c) => {
       }),
     })
     const data = await res.json() as any
-    const text = data.choices?.[0]?.message?.content || `[图片文件: ${fileName}]`
+    const text = data.choices?.[0]?.message?.content || `[Image file: ${fileName}]`
     return c.json({ text })
   } catch (e: any) {
-    return c.json({ text: `[图片文件解析失败: ${e.message}]` })
+    return c.json({ text: `[Image file parsing failed: ${e.message}]` })
   }
 })
 
@@ -381,7 +381,7 @@ app.post('/api/parse-file', async (c) => {
       const readable = rawText.match(/[\x20-\x7E\u4e00-\u9fff]{4,}/g) || []
       text = readable.join(' ').slice(0, 8000)
       if (text.length < 100) {
-        text = `[PDF文件: ${fileName}，内容提取有限，请尝试将PDF另存为文本格式后重新上传]`
+        text = `[PDF file: ${fileName}, limited content extraction. Please try saving the PDF as text format and re-upload]`
       }
     } else if (['doc', 'docx'].includes(fileType)) {
       // Extract readable text from Word XML
@@ -393,7 +393,7 @@ app.post('/api/parse-file', async (c) => {
         const readable = rawText.match(/[\x20-\x7E\u4e00-\u9fff]{4,}/g) || []
         text = readable.join(' ').slice(0, 8000)
       }
-      if (!text.trim()) text = `[Word文件: ${fileName}，请尝试将内容复制后粘贴]`
+      if (!text.trim()) text = `[Word file: ${fileName}, please try copying and pasting the content]`
     } else if (['xls', 'xlsx'].includes(fileType)) {
       // Extract readable text from Excel XML
       const rawText = new TextDecoder('utf-8', { fatal: false }).decode(bytes)
@@ -404,12 +404,12 @@ app.post('/api/parse-file', async (c) => {
         const readable = rawText.match(/[\x20-\x7E\u4e00-\u9fff]{3,}/g) || []
         text = readable.filter(s => !s.startsWith('PK') && !s.includes('<?xml')).join(' ').slice(0, 8000)
       }
-      if (!text.trim()) text = `[Excel文件: ${fileName}，请尝试将内容另存为CSV后上传]`
+      if (!text.trim()) text = `[Excel file: ${fileName}, please try saving as CSV before uploading]`
     }
 
-    return c.json({ text: text || `[文件: ${fileName}，内容解析为空]` })
+    return c.json({ text: text || `[File: ${fileName}, content parsing returned empty]` })
   } catch (e: any) {
-    return c.json({ text: `[文件解析失败: ${e.message}]` })
+    return c.json({ text: `[File parsing failed: ${e.message}]` })
   }
 })
 
@@ -437,77 +437,77 @@ app.post('/api/dashboard', async (c) => {
     const combinedContent = docs.map(d => `【${d.name}】(${d.category})\n${d.content}`).join('\n\n---\n\n')
 
     const typePrompts: Record<string, string> = {
-      auto: '请智能识别文档类型并生成最适合的仪表盘结构',
-      credit: '请按照信贷分析报告格式生成仪表盘，包含融资条款、财务指标、风险评估等',
-      report: '请按照数据报告格式生成仪表盘，包含核心数据、趋势分析、关键发现等',
-      general: '请按照通用摘要格式生成仪表盘，包含文档概览、核心要点、关键信息等'
+      auto: 'Intelligently identify document type and generate the most suitable dashboard structure',
+      credit: 'Generate dashboard in credit analysis report format, including financing terms, financial indicators, risk assessment, etc.',
+      report: 'Generate dashboard in data report format, including core data, trend analysis, key findings, etc.',
+      general: 'Generate dashboard in general summary format, including document overview, key points, key information, etc.'
     }
 
-    const systemPrompt = `你是一个专业的数据仪表盘生成器。请分析以下文档内容，生成一个结构化的JSON仪表盘数据。
+    const systemPrompt = `You are a professional data dashboard generator. Please analyze the following document content and generate structured JSON dashboard data.
 
-要求：
-1. 输出严格的JSON格式，不要包含任何markdown代码块标记
-2. JSON结构如下：
+Requirements:
+1. Output strict JSON format, without any markdown code block markers
+2. JSON structure as follows:
 {
-  "title": "文档/项目名称",
-  "subtitle": "简短描述（公司名、日期、类型等）",
-  "tags": ["标签1", "标签2"],
+  "title": "Document/Project Name",
+  "subtitle": "Brief description (company name, date, type, etc.)",
+  "tags": ["Tag1", "Tag2"],
   "sections": [
     {
       "id": "overview",
-      "label": "概览",
+      "label": "Overview",
       "icon": "fa-home",
       "blocks": [
         {
           "type": "hero_band",
-          "title": "主标题",
-          "subtitle": "副标题",
-          "tags": ["标签"],
-          "kpis": [{"value":"$2M","label":"设施规模","sub":"备注","status":"ok"}]
+          "title": "Main Title",
+          "subtitle": "Subtitle",
+          "tags": ["Tag"],
+          "kpis": [{"value":"$2M","label":"Facility Size","sub":"Note","status":"ok"}]
         },
         {
           "type": "kv_grid",
-          "title": "关键信息",
-          "items": [{"k":"键","v":"值"}]
+          "title": "Key Information",
+          "items": [{"k":"Key","v":"Value"}]
         },
         {
           "type": "cards_row",
-          "items": [{"ico":"💰","bg":"#eff6ff","color":"#2563eb","value":"$4.26M","label":"收入","trend":"↑19%","trendType":"up"}]
+          "items": [{"ico":"💰","bg":"#eff6ff","color":"#2563eb","value":"$4.26M","label":"Revenue","trend":"↑19%","trendType":"up"}]
         },
         {
           "type": "table",
-          "title": "详细数据",
-          "badge": "已验证",
+          "title": "Detailed Data",
+          "badge": "Verified",
           "badgeColor": "#d1fae5",
           "badgeTextColor": "#059669",
-          "cols": ["列1","列2"],
-          "rows": [["值1","值2"]]
+          "cols": ["Col1","Col2"],
+          "rows": [["Val1","Val2"]]
         },
         {
           "type": "risk_list",
-          "title": "风险评估",
-          "items": [{"level":"hi","title":"风险名","desc":"描述"}]
+          "title": "Risk Assessment",
+          "items": [{"level":"hi","title":"Risk Name","desc":"Description"}]
         },
         {
           "type": "timeline",
-          "title": "关键时间线",
-          "items": [{"date":"2024-01","title":"事件","desc":"描述","color":"#2563eb"}]
+          "title": "Key Timeline",
+          "items": [{"date":"2024-01","title":"Event","desc":"Description","color":"#2563eb"}]
         }
       ]
     }
   ],
-  "ai_chips": ["总结核心条款", "评估风险等级", "分析财务健康度", "列出关键日期"]
+  "ai_chips": ["Summarize key terms", "Assess risk level", "Analyze financial health", "List key dates"]
 }
 
-3. sections 至少包含 3 个，最多 6 个有意义的板块
-4. 每个 section 包含 2-5 个 blocks
-5. 数据要从文档中真实提取，不要虚构
+3. sections must contain at least 3, at most 6 meaningful sections
+4. each section must contain 2-5 blocks
+5. data must be extracted from the document truthfully, no fabrication
 6. ${typePrompts[dashType] || typePrompts.auto}
 
-文档内容：
+Document content:
 ${combinedContent.slice(0, 8000)}`
 
-    const userMessage = '请根据上述文档内容生成Dashboard JSON，仅输出JSON，不要markdown包装'
+    const userMessage = 'Please generate Dashboard JSON based on the above document content. Output JSON only, no markdown wrapper.'
 
     // Stream SSE response
     const { readable, writable } = new TransformStream()
@@ -581,11 +581,11 @@ app.get('/api/documents/:id', (c) => {
 // ── Dashboard Page ────────────────────────────────────────────────────────────
 app.get('/dashboard', (c) => {
   return c.html(`<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>智能 Dashboard 生成器</title>
+<title>Smart Dashboard Generator</title>
 <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
@@ -810,14 +810,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
 <nav class="top-nav">
   <a class="nav-brand" href="/" target="_blank">
     <div class="nav-brand-ico"><i class="fas fa-brain"></i></div>
-    <span class="nav-brand-txt">RAG 知识库</span>
+    <span class="nav-brand-txt">RAG Knowledge Base</span>
   </a>
   <div class="nav-right">
     <button class="btn-sm" onclick="resetToUpload()" id="btn-reset" style="display:none">
-      <i class="fas fa-plus"></i>新建 Dashboard
+      <i class="fas fa-plus"></i>New Dashboard
     </button>
     <button class="btn-sm primary" onclick="exportDashboard()" id="btn-export" style="display:none">
-      <i class="fas fa-download"></i>导出
+      <i class="fas fa-download"></i>Export
     </button>
   </div>
 </nav>
@@ -827,31 +827,31 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
   <div class="upload-center">
     <div class="upload-hero">
       <div class="upload-hero-ico"><i class="fas fa-magic"></i></div>
-      <h1>生成智能 Dashboard</h1>
-      <p>上传文档，AI 自动解析内容并生成结构化数据仪表盘</p>
+      <h1>Generate Smart Dashboard</h1>
+      <p>Upload documents and AI will automatically analyze content and generate structured data dashboards</p>
     </div>
 
     <!-- Dashboard type -->
     <div class="type-select">
       <div class="type-card sel" data-type="auto" onclick="selectType(this,'auto')">
         <div class="tc-ico">🤖</div>
-        <div class="tc-t">智能识别</div>
-        <div class="tc-s">自动判断最佳结构</div>
+        <div class="tc-t">Auto Detect</div>
+        <div class="tc-s">Automatically determines best structure</div>
       </div>
       <div class="type-card" data-type="credit" onclick="selectType(this,'credit')">
         <div class="tc-ico">💳</div>
-        <div class="tc-t">信贷报告</div>
-        <div class="tc-s">融资条款 · 风险分析</div>
+        <div class="tc-t">Credit Report</div>
+        <div class="tc-s">Financing terms · Risk analysis</div>
       </div>
       <div class="type-card" data-type="report" onclick="selectType(this,'report')">
         <div class="tc-ico">📊</div>
-        <div class="tc-t">数据报告</div>
-        <div class="tc-s">核心数据 · 趋势分析</div>
+        <div class="tc-t">Data Report</div>
+        <div class="tc-s">Core data · Trend analysis</div>
       </div>
       <div class="type-card" data-type="general" onclick="selectType(this,'general')">
         <div class="tc-ico">📋</div>
-        <div class="tc-t">通用摘要</div>
-        <div class="tc-s">概览要点 · 关键信息</div>
+        <div class="tc-t">General Summary</div>
+        <div class="tc-s">Overview · Key information</div>
       </div>
     </div>
 
@@ -864,15 +864,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
         accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.gif,.webp"
         onchange="handleFilesSelected(event)"/>
       <div class="drop-ico"><i class="fas fa-cloud-upload-alt"></i></div>
-      <div class="drop-t">拖拽文件到此处，或点击上传</div>
-      <div class="drop-s">支持多文件同时上传</div>
+      <div class="drop-t">Drag files here, or click to upload</div>
+      <div class="drop-s">Supports multiple file upload</div>
       <div class="drop-formats">
         <span class="fmt-tag">PDF</span>
         <span class="fmt-tag">Word</span>
         <span class="fmt-tag">Excel</span>
         <span class="fmt-tag">CSV</span>
         <span class="fmt-tag">TXT</span>
-        <span class="fmt-tag">图片</span>
+        <span class="fmt-tag">Image</span>
       </div>
     </div>
 
@@ -882,7 +882,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
     <!-- Generate button -->
     <button class="upload-btn" id="gen-btn" onclick="startGenerate()" disabled>
       <i class="fas fa-magic"></i>
-      <span id="gen-btn-txt">请先上传文件</span>
+      <span id="gen-btn-txt">Please upload a file first</span>
     </button>
   </div>
 </div>
@@ -894,42 +894,42 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
       <div class="gen-spinner"></div>
       <div class="gen-spinner-inner"><i class="fas fa-magic"></i></div>
     </div>
-    <div class="gen-title">正在生成 Dashboard</div>
-    <div class="gen-status" id="gen-status">准备中...</div>
+    <div class="gen-title">Generating Dashboard</div>
+    <div class="gen-status" id="gen-status">Preparing...</div>
     <div class="gen-steps" id="gen-steps">
       <div class="gen-step" id="gstep-1">
         <div class="step-icon"><i class="fas fa-upload"></i></div>
         <div class="gen-step-txt">
-          <div class="gen-step-lbl">解析上传文件</div>
-          <div class="gen-step-sub" id="gstep-1-sub">等待开始</div>
+          <div class="gen-step-lbl">Parse Uploaded Files</div>
+          <div class="gen-step-sub" id="gstep-1-sub">Waiting</div>
         </div>
       </div>
       <div class="gen-step" id="gstep-2">
         <div class="step-icon"><i class="fas fa-database"></i></div>
         <div class="gen-step-txt">
-          <div class="gen-step-lbl">提取关键信息</div>
-          <div class="gen-step-sub" id="gstep-2-sub">等待开始</div>
+          <div class="gen-step-lbl">Extract Key Information</div>
+          <div class="gen-step-sub" id="gstep-2-sub">Waiting</div>
         </div>
       </div>
       <div class="gen-step" id="gstep-3">
         <div class="step-icon"><i class="fas fa-sitemap"></i></div>
         <div class="gen-step-txt">
-          <div class="gen-step-lbl">结构化数据处理</div>
-          <div class="gen-step-sub" id="gstep-3-sub">等待开始</div>
+          <div class="gen-step-lbl">Structure Data</div>
+          <div class="gen-step-sub" id="gstep-3-sub">Waiting</div>
         </div>
       </div>
       <div class="gen-step" id="gstep-4">
         <div class="step-icon"><i class="fas fa-brain"></i></div>
         <div class="gen-step-txt">
-          <div class="gen-step-lbl">AI 生成可视化布局</div>
-          <div class="gen-step-sub" id="gstep-4-sub">等待开始</div>
+          <div class="gen-step-lbl">AI Generate Visual Layout</div>
+          <div class="gen-step-sub" id="gstep-4-sub">Waiting</div>
         </div>
       </div>
       <div class="gen-step" id="gstep-5">
         <div class="step-icon"><i class="fas fa-paint-brush"></i></div>
         <div class="gen-step-txt">
-          <div class="gen-step-lbl">渲染 Dashboard</div>
-          <div class="gen-step-sub" id="gstep-5-sub">等待开始</div>
+          <div class="gen-step-lbl">Render Dashboard</div>
+          <div class="gen-step-sub" id="gstep-5-sub">Waiting</div>
         </div>
       </div>
     </div>
@@ -953,8 +953,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
         <div class="dash-tags" id="dash-tags"></div>
       </div>
       <div class="dash-actions">
-        <button class="btn-sm" onclick="resetToUpload()"><i class="fas fa-plus"></i>新建</button>
-        <button class="btn-sm primary" onclick="exportDashboard()"><i class="fas fa-download"></i>导出</button>
+        <button class="btn-sm" onclick="resetToUpload()"><i class="fas fa-plus"></i>New</button>
+        <button class="btn-sm primary" onclick="exportDashboard()"><i class="fas fa-download"></i>Export</button>
       </div>
     </div>
     <!-- Subnav tabs -->
@@ -965,7 +965,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
   <div class="dash-body">
     <!-- Left nav -->
     <div class="dash-leftnav" id="dash-leftnav">
-      <div class="leftnav-sec">内容导航</div>
+      <div class="leftnav-sec">Navigation</div>
     </div>
 
     <!-- Main -->
@@ -977,8 +977,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
         <div class="right-head-top">
           <div class="right-avatar"><i class="fas fa-robot"></i></div>
           <div>
-            <div class="right-title">AI 分析助手</div>
-            <div class="right-sub">基于当前文档实时问答</div>
+            <div class="right-title">AI Analyst</div>
+            <div class="right-sub">Real-time Q&A based on document</div>
           </div>
         </div>
       </div>
@@ -986,11 +986,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
       <div class="right-msgs" id="right-msgs">
         <div class="right-msg assistant">
           <i class="fas fa-robot" style="color:var(--purple);margin-right:5px"></i>
-          Dashboard 已生成！您可以点击上方快捷问题，或直接向我提问关于文档内容的问题。
+          Dashboard generated! Click the quick questions above or ask me anything about the document.
         </div>
       </div>
       <div class="right-input-wrap">
-        <input class="right-input" id="right-input" placeholder="输入问题..." onkeydown="if(event.key==='Enter')sendRightMsg()"/>
+        <input class="right-input" id="right-input" placeholder="Ask a question..." onkeydown="if(event.key==='Enter')sendRightMsg()"/>
         <button class="right-send" onclick="sendRightMsg()"><i class="fas fa-paper-plane"></i></button>
       </div>
     </div>
@@ -1051,11 +1051,11 @@ function fmtSize(bytes) {
 }
 function getCategory(name) {
   const ext = (name.split('.').pop()||'').toLowerCase()
-  if (['pdf'].includes(ext)) return '产品文档'
-  if (['doc','docx'].includes(ext)) return '产品文档'
-  if (['xls','xlsx','csv'].includes(ext)) return '数据表格'
-  if (['png','jpg','jpeg','gif','webp'].includes(ext)) return '图片资料'
-  return '通用文档'
+  if (['pdf'].includes(ext)) return 'PDF Document'
+  if (['doc','docx'].includes(ext)) return 'Word Document'
+  if (['xls','xlsx','csv'].includes(ext)) return 'Spreadsheet'
+  if (['png','jpg','jpeg','gif','webp'].includes(ext)) return 'Image'
+  return 'General Document'
 }
 
 function handleDrop(e) {
@@ -1084,7 +1084,7 @@ function renderFileList() {
   if (!uploadedFiles.length) {
     list.innerHTML = ''
     btn.disabled = true
-    btnTxt.textContent = '请先上传文件'
+    btnTxt.textContent = 'Please upload files first'
     return
   }
   list.innerHTML = uploadedFiles.map((f,i) => {
@@ -1097,7 +1097,7 @@ function renderFileList() {
     </div>\`
   }).join('')
   btn.disabled = false
-  btnTxt.textContent = \`生成 Dashboard（\${uploadedFiles.length} 个文件）\`
+  btnTxt.textContent = \`Generate Dashboard (\${uploadedFiles.length} files)\`
 }
 
 // ── Phase switching ────────────────────────────────────
@@ -1116,7 +1116,7 @@ function resetToUpload() {
   // reset steps
   for(let i=1;i<=5;i++) {
     const s = document.getElementById('gstep-'+i)
-    if(s) { s.className='gen-step'; s.querySelector('.gen-step-sub').textContent='等待开始' }
+    if(s) { s.className='gen-step'; s.querySelector('.gen-step-sub').textContent='Waiting to start' }
   }
   document.getElementById('gen-prog-bar').style.width = '0%'
   document.getElementById('gen-pct').textContent = '0%'
@@ -1130,7 +1130,7 @@ function setStep(n, state, sub) {
   el.className = 'gen-step' + (state ? ' '+state : '')
   if (sub !== undefined) el.querySelector('.gen-step-sub').textContent = sub
   if (state==='active') document.getElementById('gen-status').textContent = el.querySelector('.gen-step-lbl').textContent + '...'
-  if (state==='done') el.querySelector('.gen-step-sub').textContent = '✓ 完成'
+  if (state==='done') el.querySelector('.gen-step-sub').textContent = '✓ Done'
 }
 function setProgress(pct) {
   document.getElementById('gen-prog-bar').style.width = pct + '%'
@@ -1148,8 +1148,8 @@ async function readFileText(file) {
         try {
           const r = await fetch('/api/vision', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:e.target.result,fileName:file.name})})
           const d = await r.json()
-          res(d.text || '[图片内容]')
-        } catch(err) { res('[图片: '+file.name+']') }
+          res(d.text || '[Image content]')
+        } catch(err) { res('[Image: '+file.name+']') }
       }
       reader.readAsDataURL(file)
     })
@@ -1162,8 +1162,8 @@ async function readFileText(file) {
           const b64 = e.target.result.split(',')[1]
           const r = await fetch('/api/parse-file', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fileName:file.name,fileType:ext,data:b64})})
           const d = await r.json()
-          res(d.text || '[文件: '+file.name+']')
-        } catch(err) { res('[文件: '+file.name+']') }
+          res(d.text || '[File: '+file.name+']')
+        } catch(err) { res('[File: '+file.name+']') }
       }
       reader.readAsDataURL(file)
     })
@@ -1171,7 +1171,7 @@ async function readFileText(file) {
   return new Promise((res,rej) => {
     const reader = new FileReader()
     reader.onload = e => res(e.target.result)
-    reader.onerror = () => res('[读取失败: '+file.name+']')
+    reader.onerror = () => res('[Read failed: '+file.name+']')
     reader.readAsText(file, 'UTF-8')
   })
 }
@@ -1183,12 +1183,12 @@ async function startGenerate() {
 
   try {
     // Step 1: Parse & upload files
-    setStep(1, 'active', '正在解析文件...')
+    setStep(1, 'active', 'Parsing files...')
     setProgress(5)
     const docIds = []
     for (let i = 0; i < uploadedFiles.length; i++) {
       const file = uploadedFiles[i]
-      setStep(1, 'active', \`解析中 (\${i+1}/\${uploadedFiles.length}): \${file.name}\`)
+      setStep(1, 'active', \`Parsing (\${i+1}/\${uploadedFiles.length}): \${file.name}\`)
       const text = await readFileText(file)
       const res = await fetch('/api/documents', {
         method: 'POST',
@@ -1199,25 +1199,25 @@ async function startGenerate() {
       if (data.id) docIds.push(data.id)
       setProgress(5 + Math.round(15 * (i+1) / uploadedFiles.length))
     }
-    if (!docIds.length) throw new Error('文件上传失败')
+    if (!docIds.length) throw new Error('File upload failed')
     setStep(1, 'done')
     currentDocIds = docIds
     setProgress(20)
 
     // Step 2: Extract info
-    setStep(2, 'active', '正在分析文档结构...')
+    setStep(2, 'active', 'Analyzing document structure...')
     await sleep(500)
     setStep(2, 'done')
     setProgress(40)
 
     // Step 3: Structure
-    setStep(3, 'active', '正在结构化处理...')
+    setStep(3, 'active', 'Structuring data...')
     await sleep(400)
     setStep(3, 'done')
     setProgress(55)
 
     // Step 4: AI generate
-    setStep(4, 'active', '调用 AI 生成仪表盘数据...')
+    setStep(4, 'active', 'Calling AI to generate dashboard data...')
     const dashJson = await callDashAPI(docIds, selectedType, (token) => {
       // Show token count progress hint
     })
@@ -1225,7 +1225,7 @@ async function startGenerate() {
     setProgress(88)
 
     // Step 5: Render
-    setStep(5, 'active', '渲染 Dashboard...')
+    setStep(5, 'active', 'Rendering Dashboard...')
     await sleep(300)
 
     let parsed = null
@@ -1245,7 +1245,7 @@ async function startGenerate() {
 
   } catch(e) {
     console.error(e)
-    showToast('生成失败: ' + e.message, 'error')
+    showToast('Generation failed: ' + e.message, 'error')
     showPhase('upload')
   }
 }
@@ -1289,16 +1289,16 @@ async function buildFallback(docIds) {
   const main = docs[0] || {}
   return {
     title: main.name || 'Dashboard',
-    subtitle: '基于 '+docs.length+' 份文档',
-    tags: [...new Set(docs.map(d=>d.category||'通用'))],
+    subtitle: 'Based on '+docs.length+' document'+(docs.length!==1?'s':''),
+    tags: [...new Set(docs.map(d=>d.category||'General'))],
     sections: [{
-      id:'overview', label:'概览', icon:'fa-home',
+      id:'overview', label:'Overview', icon:'fa-home',
       blocks:[
-        {type:'hero_band', title:main.name||'文档概览', subtitle:main.category||'', tags:docs.map(d=>d.name||'').slice(0,4), kpis:docs.slice(0,4).map(d=>({value:String(d.chunkCount||0), label:d.name?.slice(0,12)||'文档', sub:d.category||'', status:'ok'}))},
-        {type:'kv_grid', title:'文档信息', items:docs.flatMap(d=>[{k:'文档名',v:d.name||'—'},{k:'分类',v:d.category||'通用'},{k:'片段数',v:String(d.chunkCount||0)},{k:'大小',v:fmtSize(d.size||0)}]).slice(0,8)}
+        {type:'hero_band', title:main.name||'Document Overview', subtitle:main.category||'', tags:docs.map(d=>d.name||'').slice(0,4), kpis:docs.slice(0,4).map(d=>({value:String(d.chunkCount||0), label:d.name?.slice(0,12)||'Doc', sub:d.category||'', status:'ok'}))},
+        {type:'kv_grid', title:'Document Info', items:docs.flatMap(d=>[{k:'Document',v:d.name||'—'},{k:'Category',v:d.category||'General'},{k:'Chunks',v:String(d.chunkCount||0)},{k:'Size',v:fmtSize(d.size||0)}]).slice(0,8)}
       ]
     }],
-    ai_chips: ['总结核心内容', '列出关键信息', '分析文档结构', '提取重要数据']
+    ai_chips: ['Summarize core content', 'List key information', 'Analyze document structure', 'Extract important data']
   }
 }
 
@@ -1316,7 +1316,7 @@ function renderDashboard(data) {
   const leftnav = document.getElementById('dash-leftnav')
   const main = document.getElementById('dash-main')
   subnav.innerHTML = ''
-  leftnav.innerHTML = '<div class="leftnav-sec">内容导航</div>'
+  leftnav.innerHTML = '<div class="leftnav-sec">Navigation</div>'
   main.innerHTML = ''
 
   const sections = data.sections || []
@@ -1325,7 +1325,7 @@ function renderDashboard(data) {
     const tab = document.createElement('div')
     tab.className = 'dash-tab' + (idx===0?' active':'')
     tab.dataset.idx = idx
-    tab.innerHTML = \`<i class="fas \${sec.icon||'fa-circle'}" style="font-size:12px"></i>\${sec.label||'板块'+(idx+1)}\`
+    tab.innerHTML = \`<i class="fas \${sec.icon||'fa-circle'}" style="font-size:12px"></i>\${sec.label||'Section '+(idx+1)}\`
     tab.onclick = () => switchSection(idx)
     subnav.appendChild(tab)
 
@@ -1333,7 +1333,7 @@ function renderDashboard(data) {
     const navItem = document.createElement('div')
     navItem.className = 'leftnav-item' + (idx===0?' active':'')
     navItem.dataset.idx = idx
-    navItem.innerHTML = \`<i class="fas \${sec.icon||'fa-circle'}"></i>\${sec.label||'板块'+(idx+1)}\`
+    navItem.innerHTML = \`<i class="fas \${sec.icon||'fa-circle'}"></i>\${sec.label||'Section '+(idx+1)}\`
     navItem.onclick = () => switchSection(idx)
     leftnav.appendChild(navItem)
 
@@ -1379,7 +1379,7 @@ function renderHeroBand(b) {
       <div class="hero-kpi-l">\${k.label||''}</div>
       <div class="hero-kpi-v">\${k.value||'—'}</div>
       <div class="hero-kpi-sub">\${k.sub||''}</div>
-      \${st ? \`<div class="kpi-badge \${st}">\${k.status==='ok'?'✓ 正常':k.status==='warn'?'⚠ 注意':'✗ 风险'}</div>\` : ''}
+      \${st ? \`<div class="kpi-badge \${st}">\${k.status==='ok'?'✓ Normal':k.status==='warn'?'⚠ Warning':'✗ Risk'}</div>\` : ''}
     </div>\`
   }).join('')
   const tags = (b.tags||[]).map(t=>\`<span class="hero-badge">\${t}</span>\`).join('')
@@ -1470,7 +1470,7 @@ async function sendChatMsg(q) {
   // Assistant placeholder
   const assistDiv = document.createElement('div')
   assistDiv.className = 'right-msg assistant'
-  assistDiv.innerHTML = '<span style="color:var(--tm)">思考中...</span>'
+  assistDiv.innerHTML = '<span style="color:var(--tm)">Thinking...</span>'
   msgs.appendChild(assistDiv)
   msgs.scrollTop = msgs.scrollHeight
 
@@ -1498,20 +1498,20 @@ async function sendChatMsg(q) {
         } catch {}
       }
     }
-    if(!answer) assistDiv.innerHTML = '<span style="color:var(--ts)">暂无回答</span>'
+    if(!answer) assistDiv.innerHTML = '<span style="color:var(--ts)">No response</span>'
   } catch(e) {
-    assistDiv.innerHTML = '<span style="color:var(--red)">请求失败: '+e.message+'</span>'
+    assistDiv.innerHTML = '<span style="color:var(--red)">Request failed: '+e.message+'</span>'
   }
 }
 
 function exportDashboard() {
-  if (!dashData) { showToast('暂无 Dashboard 数据', 'error'); return }
+  if (!dashData) { showToast('No Dashboard data available', 'error'); return }
   const blob = new Blob([JSON.stringify(dashData, null, 2)], {type:'application/json'})
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url; a.download = 'dashboard.json'; a.click()
   URL.revokeObjectURL(url)
-  showToast('已导出 dashboard.json')
+  showToast('Exported dashboard.json')
 }
 
 // ── Init ───────────────────────────────────────────────
@@ -1524,11 +1524,11 @@ showPhase('upload')
 // ── Frontend ──────────────────────────────────────────────────────────────────
 app.get('*', (c) => {
   return c.html(`<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-<title>RAG 知识库问答系统</title>
+<title>RAG Knowledge Base Q&A System</title>
 <link href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css" rel="stylesheet"/>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <style>
@@ -1599,7 +1599,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
 
 /* ── CHAT VIEW ── */
 #view-chat{background:var(--bg);display:flex;flex-direction:column}
-/* 欢迎区：空状态居中展示 */
+/* Welcome area: empty state centered display */
 .welcome-wrap{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 24px 20px;min-height:0;overflow-y:auto;width:100%}
 .welcome-wrap.has-msgs{display:none}
 .welcome-hero{text-align:center;margin-bottom:20px}
@@ -1621,7 +1621,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
 .msgs{flex:1;overflow-y:auto;padding:14px 20px 8px;display:flex;flex-direction:column;gap:14px;display:none;align-items:stretch}
 .msgs-inner{width:100%;max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .msgs.has-msgs{display:flex}
-/* 聊天区有消息时的 topbar */
+/* Chat area topbar when messages exist */
 .chat-topbar{padding:12px 20px 10px;flex-shrink:0;border-bottom:1px solid var(--border);background:var(--card);display:none}
 .chat-topbar.has-msgs{display:block}
 .chat-topbar h1{font-size:16px;font-weight:700}
@@ -1727,14 +1727,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
 .doc-name-cell{font-weight:600;color:var(--tp);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .doc-preview-cell{font-size:11.5px;color:var(--ts);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cat-badge{padding:2px 9px;border-radius:20px;font-size:11px;font-weight:500;background:var(--al);color:var(--accent)}
-.cat-badge.产品文档{background:#dbeafe;color:#1d4ed8}
-.cat-badge.技术规范{background:var(--pl);color:var(--purple)}
-.cat-badge.销售资料{background:var(--gl);color:var(--green)}
-.cat-badge.客服知识{background:#fef9c3;color:#a16207}
-.cat-badge.培训材料{background:var(--ol);color:var(--orange)}
-.cat-badge.法律合规{background:var(--rl);color:var(--red)}
-.cat-badge.图片资料{background:var(--pl);color:var(--purple)}
-.cat-badge.数据表格{background:var(--gl);color:var(--green)}
+.cat-badge.Product\ Doc{background:#dbeafe;color:#1d4ed8}
+.cat-badge.Tech\ Spec{background:var(--pl);color:var(--purple)}
+.cat-badge.Sales{background:var(--gl);color:var(--green)}
+.cat-badge.Support{background:#fef9c3;color:#a16207}
+.cat-badge.Training{background:var(--ol);color:var(--orange)}
+.cat-badge.Legal{background:var(--rl);color:var(--red)}
+.cat-badge.Image{background:var(--pl);color:var(--purple)}
+.cat-badge.Table{background:var(--gl);color:var(--green)}
 .row-actions{display:flex;gap:4px;align-items:center}
 .row-btn{width:26px;height:26px;border:none;background:transparent;cursor:pointer;border-radius:6px;display:flex;align-items:center;justify-content:center;color:var(--tm);font-size:12px;transition:all .12s}
 .row-btn:hover{background:var(--bg)}
@@ -1945,48 +1945,48 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
   <div class="sb-head">
     <div class="sb-logo">
       <div class="sb-logo-ico"><i class="fas fa-brain"></i></div>
-      <span class="sb-logo-txt">RAG 知识库</span>
+      <span class="sb-logo-txt">RAG Knowledge Base</span>
     </div>
-    <div class="sb-logo-sub">智能问答 · 知识管理</div>
+    <div class="sb-logo-sub">Smart Q&A · Knowledge Management</div>
   </div>
 
   <!-- Stats -->
   <div class="sb-stats">
     <div class="sb-stat">
       <div class="sb-stat-v" id="stat-docs">0</div>
-      <div class="sb-stat-l">文档数量</div>
-      <div class="sb-stat-b" style="color:var(--green)">↑ 知识库</div>
+      <div class="sb-stat-l">Documents</div>
+      <div class="sb-stat-b" style="color:var(--green)">↑ KB</div>
     </div>
     <div class="sb-stat">
       <div class="sb-stat-v" id="stat-chunks">0</div>
-      <div class="sb-stat-l">知识片段</div>
-      <div class="sb-stat-b" style="color:var(--orange)">→ 向量化</div>
+      <div class="sb-stat-l">Chunks</div>
+      <div class="sb-stat-b" style="color:var(--orange)">→ Vectorized</div>
     </div>
     <div class="sb-stat">
       <div class="sb-stat-v" id="stat-chats">0</div>
-      <div class="sb-stat-l">问答次数</div>
-      <div class="sb-stat-b" style="color:var(--accent)">↑ 累计</div>
+      <div class="sb-stat-l">Q&A Count</div>
+      <div class="sb-stat-b" style="color:var(--accent)">↑ Total</div>
     </div>
     <div class="sb-stat">
       <div class="sb-stat-v" id="stat-cats">0</div>
-      <div class="sb-stat-l">分类数量</div>
-      <div class="sb-stat-b" style="color:var(--purple)">→ 分类</div>
+      <div class="sb-stat-l">Categories</div>
+      <div class="sb-stat-b" style="color:var(--purple)">→ Types</div>
     </div>
   </div>
 
   <div class="sb-nav" id="sb-nav">
-    <div class="sb-sec">功能导航</div>
+    <div class="sb-sec">Navigation</div>
 
-    <!-- 1. 新建对话 -->
+    <!-- 1. New Chat -->
     <div class="nav-item" id="nav-new" onclick="newChat()">
       <div class="nav-l">
         <div class="nav-ico" style="background:var(--accent);color:#fff"><i class="fas fa-plus"></i></div>
         <div class="nav-txt">
-          <div class="nav-lbl">新建对话</div>
-          <div class="nav-sub">开启全新问答会话</div>
+          <div class="nav-lbl">New Chat</div>
+          <div class="nav-sub">Start a new Q&A session</div>
         </div>
       </div>
-      <div class="nav-bdg nb-new">新建</div>
+      <div class="nav-bdg nb-new">New</div>
     </div>
 
     <!-- 2. Dashboard -->
@@ -1995,31 +1995,31 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
         <div class="nav-ico" style="background:var(--pl);color:var(--purple)"><i class="fas fa-th-large"></i></div>
         <div class="nav-txt">
           <div class="nav-lbl">Dashboard</div>
-          <div class="nav-sub">智能数据仪表盘</div>
+          <div class="nav-sub">Smart data dashboard</div>
         </div>
       </div>
-      <div class="nav-bdg" id="nav-dash-bdg" style="background:var(--pl);color:var(--purple);font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;flex-shrink:0">新</div>
+      <div class="nav-bdg" id="nav-dash-bdg" style="background:var(--pl);color:var(--purple);font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;flex-shrink:0">New</div>
     </div>
 
-    <!-- 3. 知识库管理 -->
+    <!-- 3. Knowledge Base Management -->
     <div class="nav-item" id="nav-kb" onclick="switchView('kb')">
       <div class="nav-l">
         <div class="nav-ico" style="background:var(--gl);color:var(--green)"><i class="fas fa-database"></i></div>
         <div class="nav-txt">
-          <div class="nav-lbl">知识库管理</div>
-          <div class="nav-sub">文档管理 · 搜索 · 统计</div>
+          <div class="nav-lbl">Knowledge Base</div>
+          <div class="nav-sub">Manage · Search · Stats</div>
         </div>
       </div>
       <div class="nav-bdg nb-green" id="nav-kb-bdg">0</div>
     </div>
 
-    <!-- 3. 对话历史 (expandable in sidebar) -->
+    <!-- 3. Chat History (expandable in sidebar) -->
     <div class="nav-item" id="nav-hist-toggle" onclick="toggleHistory()">
       <div class="nav-l">
         <div class="nav-ico" style="background:var(--ol);color:var(--orange)"><i class="fas fa-history"></i></div>
         <div class="nav-txt">
-          <div class="nav-lbl">对话历史</div>
-          <div class="nav-sub">查看与恢复历史对话</div>
+          <div class="nav-lbl">Chat History</div>
+          <div class="nav-sub">View and restore past conversations</div>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px">
@@ -2049,43 +2049,43 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
   <!-- ─── CHAT VIEW ─── -->
   <div class="view" id="view-chat">
 
-    <!-- has-msgs 时显示的顶栏 -->
+    <!-- Top bar shown when has-msgs -->
     <div class="chat-topbar" id="chat-topbar">
-      <h1 id="chat-title">知识库问答</h1>
-      <p>基于知识库内容，用自然语言直接提问</p>
+      <h1 id="chat-title">Knowledge Base Q&A</h1>
+      <p>Ask questions naturally based on your knowledge base content</p>
     </div>
 
-    <!-- 欢迎区（空状态居中展示） -->
+    <!-- Welcome area (empty state centered display) -->
     <div class="welcome-wrap" id="welcome-wrap">
       <div class="welcome-hero">
         <div class="hero-icon"><i class="fas fa-brain"></i></div>
-        <h1>有什么想了解的？</h1>
-        <p>我已接入您的知识库 —— 文档全文检索，实时语义匹配<br/>上传文档后，用自然语言直接提问</p>
+        <h1>What would you like to know?</h1>
+        <p>Connected to your knowledge base — full-text search with real-time semantic matching<br/>Upload documents and ask questions naturally</p>
       </div>
       <div class="gen-banner">
         <div class="gen-banner-l">
           <div class="gen-ico" style="background:var(--pl);color:var(--purple)"><i class="fas fa-th-large"></i></div>
           <div>
-            <div class="gen-title">生成智能 Dashboard</div>
-            <div class="gen-sub">AI 自动解析文档，生成结构化数据仪表盘</div>
+            <div class="gen-title">Generate Smart Dashboard</div>
+            <div class="gen-sub">AI automatically analyzes documents and generates structured dashboards</div>
           </div>
         </div>
         <button class="btn-primary" style="background:var(--purple);gap:6px" onclick="window.open('/dashboard','_blank')">
-          <i class="fas fa-magic"></i>生成 Dashboard
+          <i class="fas fa-magic"></i>Generate Dashboard
         </button>
       </div>
       <div class="qgrid">
-        <div class="qcard" onclick="quickAsk('知识库中有哪些文档？请列出所有文档名称和简要介绍')">
-          <div class="qcard-ico">📚</div><div class="qcard-t">知识库概览</div><div class="qcard-s">查看已收录的文档列表</div>
+        <div class="qcard" onclick="quickAsk('What documents are in the knowledge base? List all document names and brief descriptions.')">
+          <div class="qcard-ico">📚</div><div class="qcard-t">KB Overview</div><div class="qcard-s">View all indexed documents</div>
         </div>
-        <div class="qcard" onclick="quickAsk('请分析知识库中最重要的知识点，并按主题分类整理')">
-          <div class="qcard-ico">🔍</div><div class="qcard-t">核心知识点</div><div class="qcard-s">提取并整理关键知识</div>
+        <div class="qcard" onclick="quickAsk('Analyze the most important knowledge points in the knowledge base and organize by topic.')">
+          <div class="qcard-ico">🔍</div><div class="qcard-t">Key Knowledge</div><div class="qcard-s">Extract and organize key knowledge</div>
         </div>
-        <div class="qcard" onclick="quickAsk('知识库中有没有互相矛盾或重复的内容？请指出')">
-          <div class="qcard-ico">⚡</div><div class="qcard-t">内容分析</div><div class="qcard-s">检测重复与矛盾内容</div>
+        <div class="qcard" onclick="quickAsk('Are there any contradictions or duplicate content in the knowledge base? Please identify them.')">
+          <div class="qcard-ico">⚡</div><div class="qcard-t">Content Analysis</div><div class="qcard-s">Detect duplicates and contradictions</div>
         </div>
-        <div class="qcard" onclick="quickAsk('根据知识库内容，你能提出哪些改进或补充建议？')">
-          <div class="qcard-ico">💡</div><div class="qcard-t">优化建议</div><div class="qcard-s">获取知识库改进建议</div>
+        <div class="qcard" onclick="quickAsk('Based on the knowledge base content, what improvements or additions would you suggest?')">
+          <div class="qcard-ico">💡</div><div class="qcard-t">Suggestions</div><div class="qcard-s">Get knowledge base improvement tips</div>
         </div>
       </div>
     </div>
@@ -2098,25 +2098,25 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
     <!-- Upload progress -->
     <div class="upl-prog hidden" id="upl-prog">
       <div class="spinner sp-dark"></div>
-      <span id="upl-prog-txt">处理文件中...</span>
+      <span id="upl-prog-txt">Processing file...</span>
     </div>
 
     <!-- Input -->
     <div class="input-area">
       <div class="chip-bar">
-        <div class="chip" onclick="quickAsk('帮我总结一下知识库的主要内容')"><i class="fas fa-chart-pie" style="color:var(--accent)"></i>内容总结</div>
-        <div class="chip" onclick="quickAsk('知识库里有什么关于技术的内容？')"><i class="fas fa-microchip" style="color:var(--orange)"></i>技术检索</div>
-        <div class="chip" onclick="quickAsk('请找出知识库中最常被提及的关键词')"><i class="fas fa-tags" style="color:var(--purple)"></i>高频关键词</div>
-        <div class="chip" onclick="quickAsk('知识库覆盖了哪些主题领域？')"><i class="fas fa-map" style="color:var(--green)"></i>主题领域</div>
-        <div class="chip" onclick="quickAsk('请对比分析知识库中不同文档的异同点')"><i class="fas fa-balance-scale" style="color:var(--red)"></i>对比分析</div>
+        <div class="chip" onclick="quickAsk('Summarize the main content of the knowledge base.')"><i class="fas fa-chart-pie" style="color:var(--accent)"></i>Summary</div>
+        <div class="chip" onclick="quickAsk('What technical content is in the knowledge base?')"><i class="fas fa-microchip" style="color:var(--orange)"></i>Tech Search</div>
+        <div class="chip" onclick="quickAsk('Find the most frequently mentioned keywords in the knowledge base.')"><i class="fas fa-tags" style="color:var(--purple)"></i>Keywords</div>
+        <div class="chip" onclick="quickAsk('What topic areas does the knowledge base cover?')"><i class="fas fa-map" style="color:var(--green)"></i>Topics</div>
+        <div class="chip" onclick="quickAsk('Compare and analyze similarities and differences between documents in the knowledge base.')"><i class="fas fa-balance-scale" style="color:var(--red)"></i>Compare</div>
       </div>
       <div class="input-wrap">
         <div class="file-prev-bar" id="file-prev-bar"></div>
         <div class="input-row">
-          <textarea id="chat-input" placeholder="向知识库提问，或上传文件扩充知识库..." rows="1"
+          <textarea id="chat-input" placeholder="Ask the knowledge base, or upload files to expand it..." rows="1"
             onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
           <div class="act-btns">
-            <div class="ico-btn" title="上传文件（PDF/Word/Excel/图片/TXT等）">
+            <div class="ico-btn" title="Upload file (PDF/Word/Excel/Image/TXT, etc.)">
               <i class="fas fa-paperclip"></i>
               <input type="file" id="file-upload" multiple
                 accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.gif,.webp,.bmp"
@@ -2140,17 +2140,17 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
         <div>
           <div style="display:flex;align-items:center;gap:10px">
             <button class="btn-outline" onclick="switchView('chat')" style="padding:5px 10px;font-size:12px">
-              <i class="fas fa-arrow-left"></i>返回问答
+              <i class="fas fa-arrow-left"></i>Back to Chat
             </button>
             <div>
-              <div class="kb-title">知识库管理</div>
-              <div class="kb-subtitle">管理文档资料，系统自动向量化，支持语义检索</div>
+              <div class="kb-title">Knowledge Base</div>
+              <div class="kb-subtitle">Manage documents, auto-vectorized, supports semantic search</div>
             </div>
           </div>
         </div>
         <div class="kb-actions">
-          <button class="btn-outline" onclick="loadKbData()"><i class="fas fa-sync-alt"></i>刷新</button>
-          <button class="btn-primary" onclick="openKbUpload()"><i class="fas fa-upload"></i>上传文档</button>
+          <button class="btn-outline" onclick="loadKbData()"><i class="fas fa-sync-alt"></i>Refresh</button>
+          <button class="btn-primary" onclick="openKbUpload()"><i class="fas fa-upload"></i>Upload</button>
         </div>
       </div>
     </div>
@@ -2159,19 +2159,19 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
     <div class="kb-stats-row" id="kb-stats-row">
       <div class="kb-stat-card">
         <div class="kb-stat-ico" style="background:var(--al);color:var(--accent)"><i class="fas fa-file-alt"></i></div>
-        <div><div class="kb-stat-v" id="kb-st-docs">0</div><div class="kb-stat-l">文档总数</div></div>
+        <div><div class="kb-stat-v" id="kb-st-docs">0</div><div class="kb-stat-l">Total Docs</div></div>
       </div>
       <div class="kb-stat-card">
         <div class="kb-stat-ico" style="background:var(--gl);color:var(--green)"><i class="fas fa-puzzle-piece"></i></div>
-        <div><div class="kb-stat-v" id="kb-st-chunks">0</div><div class="kb-stat-l">知识片段</div></div>
+        <div><div class="kb-stat-v" id="kb-st-chunks">0</div><div class="kb-stat-l">Chunks</div></div>
       </div>
       <div class="kb-stat-card">
         <div class="kb-stat-ico" style="background:var(--pl);color:var(--purple)"><i class="fas fa-tags"></i></div>
-        <div><div class="kb-stat-v" id="kb-st-cats">0</div><div class="kb-stat-l">分类数量</div></div>
+        <div><div class="kb-stat-v" id="kb-st-cats">0</div><div class="kb-stat-l">Categories</div></div>
       </div>
       <div class="kb-stat-card">
         <div class="kb-stat-ico" style="background:var(--ol);color:var(--orange)"><i class="fas fa-hdd"></i></div>
-        <div><div class="kb-stat-v" id="kb-st-size">0</div><div class="kb-stat-l">总大小</div></div>
+        <div><div class="kb-stat-v" id="kb-st-size">0</div><div class="kb-stat-l">Total Size</div></div>
       </div>
     </div>
 
@@ -2179,24 +2179,24 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
     <div class="kb-toolbar">
       <div class="kb-search">
         <i class="fas fa-search" style="color:var(--tm);font-size:13px"></i>
-        <input id="kb-search-input" placeholder="搜索文档名称、分类或内容预览..." oninput="filterDocs()"/>
+        <input id="kb-search-input" placeholder="Search by document name, category, or content..." oninput="filterDocs()"/>
         <span id="kb-search-clear" style="cursor:pointer;color:var(--tm);font-size:12px;display:none" onclick="clearSearch()">
           <i class="fas fa-times-circle"></i>
         </span>
       </div>
       <div class="kb-filter" id="kb-filter-bar">
-        <div class="filter-btn active" data-cat="全部" onclick="setCatFilter(this,'全部')">全部</div>
+        <div class="filter-btn active" data-cat="All" onclick="setCatFilter(this,'All')">All</div>
       </div>
     </div>
 
     <!-- Bulk action bar -->
     <div class="kb-bulk-bar" id="kb-bulk-bar">
       <i class="fas fa-check-square" style="color:var(--accent)"></i>
-      <span id="kb-sel-count">已选 0 项</span>
+      <span id="kb-sel-count">0 selected</span>
       <button class="btn-danger" onclick="bulkDelete()" style="padding:4px 12px;font-size:12px">
-        <i class="fas fa-trash"></i>批量删除
+        <i class="fas fa-trash"></i>Bulk Delete
       </button>
-      <button class="btn-cancel" onclick="clearSelection()" style="padding:4px 12px;font-size:12px">取消</button>
+      <button class="btn-cancel" onclick="clearSelection()" style="padding:4px 12px;font-size:12px">Cancel</button>
     </div>
 
     <!-- Upload zone (inline, shown when empty) -->
@@ -2204,8 +2204,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
       onclick="document.getElementById('kb-file-input').click()"
       ondragover="kbDragOver(event)" ondragleave="kbDragLeave(event)" ondrop="kbDrop(event)">
       <div class="kbuz-ico"><i class="fas fa-cloud-upload-alt"></i></div>
-      <p style="font-size:14px;font-weight:600;margin-bottom:6px">拖拽文件到此或点击上传</p>
-      <p style="font-size:12px;color:var(--tm)">支持 PDF · Word · Excel · 图片 · TXT · Markdown · CSV</p>
+      <p style="font-size:14px;font-weight:600;margin-bottom:6px">Drag files here or click to upload</p>
+      <p style="font-size:12px;color:var(--tm)">Supports PDF · Word · Excel · Image · TXT · Markdown · CSV</p>
       <input type="file" id="kb-file-input" multiple
         accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.gif,.webp,.bmp"
         style="display:none" onchange="handleKbFiles(event)"/>
@@ -2217,12 +2217,12 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
         <thead>
           <tr>
             <th style="width:32px"><input type="checkbox" id="check-all" class="doc-check" onchange="toggleAllCheck(this)"/></th>
-            <th>文档名称</th>
-            <th>分类</th>
-            <th>片段数</th>
-            <th>大小</th>
-            <th>上传时间</th>
-            <th style="width:90px">操作</th>
+            <th>Document Name</th>
+            <th>Category</th>
+            <th>Chunks</th>
+            <th>Size</th>
+            <th>Upload Time</th>
+            <th style="width:90px">Actions</th>
           </tr>
         </thead>
         <tbody id="doc-tbody"></tbody>
@@ -2237,20 +2237,20 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
       <div class="dash-topbar-inner">
         <div style="display:flex;align-items:center;gap:12px">
           <button class="btn-outline" onclick="switchView('chat')" style="padding:5px 10px;font-size:12px">
-            <i class="fas fa-arrow-left"></i>返回问答
+            <i class="fas fa-arrow-left"></i>Back to Chat
           </button>
           <div>
-            <div class="dash-title" id="dash-title">智能 Dashboard</div>
-            <div class="dash-subtitle" id="dash-subtitle">选择文档，AI 自动生成结构化数据仪表盘</div>
+            <div class="dash-title" id="dash-title">Smart Dashboard</div>
+            <div class="dash-subtitle" id="dash-subtitle">Select documents, AI will generate structured data dashboards automatically</div>
           </div>
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <div id="dash-status-badge" style="display:none"></div>
           <button class="btn-outline" id="dash-export-btn" style="display:none" onclick="exportDashboard()">
-            <i class="fas fa-file-export"></i>导出
+            <i class="fas fa-file-export"></i>Export
           </button>
           <button class="btn-primary" style="background:var(--purple)" onclick="openDashboardModal()">
-            <i class="fas fa-magic"></i>新建 Dashboard
+            <i class="fas fa-magic"></i>New Dashboard
           </button>
         </div>
       </div>
@@ -2259,10 +2259,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
     <!-- Empty state -->
     <div class="dash-empty" id="dash-empty">
       <div class="dash-empty-ico"><i class="fas fa-th-large"></i></div>
-      <div class="dash-empty-t">还没有 Dashboard</div>
-      <div class="dash-empty-s">点击下方按钮，上传文件或选择知识库文档，AI 将自动生成数据仪表盘</div>
+      <div class="dash-empty-t">No Dashboard Yet</div>
+      <div class="dash-empty-s">Click the button below to upload files or select knowledge base documents, and AI will automatically generate a data dashboard</div>
       <button class="btn-primary" style="background:var(--purple);margin-top:18px" onclick="openDashboardModal()">
-        <i class="fas fa-magic"></i>生成 Dashboard
+        <i class="fas fa-magic"></i>Generate Dashboard
       </button>
     </div>
 
@@ -2270,14 +2270,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
     <div class="dash-generating" id="dash-generating" style="display:none">
       <div class="dash-gen-card">
         <div class="dash-gen-spinner"></div>
-        <div class="dash-gen-title">正在生成 Dashboard</div>
-        <div class="dash-gen-sub" id="dash-gen-sub">AI 正在分析文档内容...</div>
+        <div class="dash-gen-title">Generating Dashboard</div>
+        <div class="dash-gen-sub" id="dash-gen-sub">AI is analyzing document content...</div>
         <div class="dash-gen-steps" id="dash-gen-steps">
-          <div class="dash-step" id="dstep-1"><span class="dstep-ico">⏳</span><span class="dstep-txt">解析文档内容</span></div>
-          <div class="dash-step" id="dstep-2"><span class="dstep-ico">⏳</span><span class="dstep-txt">提取关键指标</span></div>
-          <div class="dash-step" id="dstep-3"><span class="dstep-ico">⏳</span><span class="dstep-txt">结构化数据处理</span></div>
-          <div class="dash-step" id="dstep-4"><span class="dstep-ico">⏳</span><span class="dstep-txt">生成可视化布局</span></div>
-          <div class="dash-step" id="dstep-5"><span class="dstep-ico">⏳</span><span class="dstep-txt">渲染 Dashboard</span></div>
+          <div class="dash-step" id="dstep-1"><span class="dstep-ico">⏳</span><span class="dstep-txt">Parse document content</span></div>
+          <div class="dash-step" id="dstep-2"><span class="dstep-ico">⏳</span><span class="dstep-txt">Extract key metrics</span></div>
+          <div class="dash-step" id="dstep-3"><span class="dstep-ico">⏳</span><span class="dstep-txt">Structure data</span></div>
+          <div class="dash-step" id="dstep-4"><span class="dstep-ico">⏳</span><span class="dstep-txt">Generate visual layout</span></div>
+          <div class="dash-step" id="dstep-5"><span class="dstep-ico">⏳</span><span class="dstep-txt">Render Dashboard</span></div>
         </div>
         <div class="dash-gen-progress">
           <div class="dash-gen-prog-bar" id="dash-gen-prog-bar" style="width:0%"></div>
@@ -2299,14 +2299,14 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
           <div class="dash-right-head">
             <div class="dash-right-avatar"><i class="fas fa-robot"></i></div>
             <div>
-              <div class="dash-right-title">AI 分析助手</div>
-              <div class="dash-right-sub">基于当前 Dashboard 内容</div>
+              <div class="dash-right-title">AI Analyst</div>
+              <div class="dash-right-sub">Based on current Dashboard</div>
             </div>
           </div>
           <div class="dash-right-chips" id="dash-right-chips"></div>
           <div class="dash-right-msgs" id="dash-right-msgs"></div>
           <div class="dash-right-input">
-            <input id="dash-ask-input" placeholder="提问关于此文档..." onkeydown="if(event.key==='Enter')dashAsk()"/>
+            <input id="dash-ask-input" placeholder="Ask about this document..." onkeydown="if(event.key==='Enter')dashAsk()"/>
             <button onclick="dashAsk()"><i class="fas fa-arrow-up"></i></button>
           </div>
         </div>
@@ -2321,20 +2321,20 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
 <div class="doc-detail-overlay hidden" id="doc-detail-overlay" onclick="closeDetail(event)">
   <div class="doc-detail-panel">
     <div class="ddp-head">
-      <div class="ddp-title" id="ddp-title">文档详情</div>
+      <div class="ddp-title" id="ddp-title">Document Details</div>
       <button class="ddp-close" onclick="closeDetailPanel()"><i class="fas fa-times"></i></button>
     </div>
     <div class="ddp-meta" id="ddp-meta"></div>
     <div class="ddp-body">
-      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tm);margin-bottom:8px">内容预览（前 3000 字）</div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--tm);margin-bottom:8px">Content Preview (first 3000 chars)</div>
       <div class="ddp-content" id="ddp-content"></div>
     </div>
     <div class="ddp-footer">
       <button class="btn-primary" id="ddp-ask-btn" onclick="askAboutDoc()">
-        <i class="fas fa-comments"></i>就此文档提问
+        <i class="fas fa-comments"></i>Ask About Doc
       </button>
       <button class="btn-danger" id="ddp-del-btn" onclick="deleteCurrentDoc()">
-        <i class="fas fa-trash"></i>删除
+        <i class="fas fa-trash"></i>Delete
       </button>
     </div>
   </div>
@@ -2350,8 +2350,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
       <div style="display:flex;align-items:center;gap:10px">
         <div style="width:34px;height:34px;background:var(--pl);border-radius:9px;display:flex;align-items:center;justify-content:center;color:var(--purple);font-size:15px"><i class="fas fa-magic"></i></div>
         <div>
-          <div style="font-size:15px;font-weight:700">生成智能 Dashboard</div>
-          <div style="font-size:12px;color:var(--ts);margin-top:1px">上传新文件或选择已有知识库文档</div>
+          <div style="font-size:15px;font-weight:700">Generate Smart Dashboard</div>
+          <div style="font-size:12px;color:var(--ts);margin-top:1px">Upload new files or select from knowledge base</div>
         </div>
       </div>
       <button class="ddp-close" onclick="closeDashModal()"><i class="fas fa-times"></i></button>
@@ -2359,8 +2359,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
     <div class="modal-body">
       <!-- Tab switcher -->
       <div class="modal-tabs">
-        <div class="modal-tab active" id="mtab-upload" onclick="switchModalTab('upload')"><i class="fas fa-upload"></i>上传新文件</div>
-        <div class="modal-tab" id="mtab-kb" onclick="switchModalTab('kb')"><i class="fas fa-database"></i>从知识库选择</div>
+        <div class="modal-tab active" id="mtab-upload" onclick="switchModalTab('upload')"><i class="fas fa-upload"></i>Upload Files</div>
+        <div class="modal-tab" id="mtab-kb" onclick="switchModalTab('kb')"><i class="fas fa-database"></i>From KB</div>
       </div>
       <!-- Upload tab -->
       <div id="modal-upload-area">
@@ -2368,8 +2368,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
           onclick="document.getElementById('modal-file-input').click()"
           ondragover="modalDragOver(event)" ondragleave="modalDragLeave(event)" ondrop="modalDrop(event)">
           <div style="font-size:32px;color:var(--tm);margin-bottom:10px"><i class="fas fa-cloud-upload-alt"></i></div>
-          <div style="font-size:14px;font-weight:600;margin-bottom:4px">拖拽文件到此处或点击上传</div>
-          <div style="font-size:12px;color:var(--tm)">支持 PDF · Word · Excel · TXT · Markdown</div>
+          <div style="font-size:14px;font-weight:600;margin-bottom:4px">Drag files here or click to upload</div>
+          <div style="font-size:12px;color:var(--tm)">Supports PDF · Word · Excel · TXT · Markdown</div>
           <input type="file" id="modal-file-input" multiple
             accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.md"
             style="display:none" onchange="handleModalFiles(event)"/>
@@ -2378,32 +2378,32 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,sans-seri
       </div>
       <!-- KB select tab -->
       <div id="modal-kb-area" style="display:none">
-        <div style="font-size:12px;color:var(--ts);margin-bottom:8px">选择知识库中的文档（可多选）：</div>
+        <div style="font-size:12px;color:var(--ts);margin-bottom:8px">Select documents from knowledge base (multiple allowed):</div>
         <div id="modal-kb-list" style="max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:8px"></div>
       </div>
       <!-- Dashboard type -->
       <div style="margin-top:14px">
-        <div style="font-size:12px;font-weight:600;margin-bottom:8px;color:var(--tp)">Dashboard 类型</div>
+        <div style="font-size:12px;font-weight:600;margin-bottom:8px;color:var(--tp)">Dashboard Type</div>
         <div class="dash-type-grid">
           <div class="dash-type-card sel" id="dtype-auto" onclick="selectDashType('auto')">
-            <div class="dtype-ico">🤖</div><div class="dtype-t">智能识别</div><div class="dtype-s">AI 自动判断最优布局</div>
+            <div class="dtype-ico">🤖</div><div class="dtype-t">Auto Detect</div><div class="dtype-s">AI automatically selects best layout</div>
           </div>
           <div class="dash-type-card" id="dtype-credit" onclick="selectDashType('credit')">
-            <div class="dtype-ico">💰</div><div class="dtype-t">信贷分析</div><div class="dtype-s">财务指标 · 风险 · 条款</div>
+            <div class="dtype-ico">💰</div><div class="dtype-t">Credit Analysis</div><div class="dtype-s">Financial · Risk · Terms</div>
           </div>
           <div class="dash-type-card" id="dtype-report" onclick="selectDashType('report')">
-            <div class="dtype-ico">📊</div><div class="dtype-t">数据报告</div><div class="dtype-s">数据摘要 · 趋势 · 图表</div>
+            <div class="dtype-ico">📊</div><div class="dtype-t">Data Report</div><div class="dtype-s">Summary · Trends · Charts</div>
           </div>
           <div class="dash-type-card" id="dtype-general" onclick="selectDashType('general')">
-            <div class="dtype-ico">📋</div><div class="dtype-t">通用摘要</div><div class="dtype-s">文档概览 · 要点提取</div>
+            <div class="dtype-ico">📋</div><div class="dtype-t">General Summary</div><div class="dtype-s">Overview · Key points</div>
           </div>
         </div>
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn-cancel" onclick="closeDashModal()">取消</button>
+      <button class="btn-cancel" onclick="closeDashModal()">Cancel</button>
       <button class="btn-primary" style="background:var(--purple)" id="modal-gen-btn" onclick="startGenerateDashboard()">
-        <i class="fas fa-magic"></i>开始生成
+        <i class="fas fa-magic"></i>Generate
       </button>
     </div>
   </div>
@@ -2419,7 +2419,7 @@ let pendingFiles = []
 let currentView = 'chat'
 let histOpen = false
 let allDocs = []
-let catFilter = '全部'
+let catFilter = 'All'
 let searchQ = ''
 let selectedDocIds = new Set()
 let detailDocId = null
@@ -2473,7 +2473,7 @@ function newChat(restoreSession) {
     msgs.classList.remove('has-msgs')
     const wwR1 = document.getElementById('welcome-wrap'); if(wwR1) wwR1.style.display = 'none'
     const ctR1 = document.getElementById('chat-topbar'); if(ctR1) ctR1.classList.add('has-msgs')
-    document.getElementById('chat-title').textContent = sess.title || '对话记录'
+    document.getElementById('chat-title').textContent = sess.title || 'Chat History'
     sess.msgs.forEach(m => {
       const div = document.createElement('div')
       div.className = 'msg ' + m.role
@@ -2499,7 +2499,7 @@ function newChat(restoreSession) {
   // Brand new session
   const id = 'sess-' + Date.now()
   currentSessionId = id
-  sessions.unshift({ id, title: '新对话', msgs: [], timestamp: new Date().toISOString() })
+  sessions.unshift({ id, title: 'New Chat', msgs: [], timestamp: new Date().toISOString() })
   // Keep max 50 sessions
   if (sessions.length > 50) sessions.pop()
 
@@ -2507,12 +2507,12 @@ function newChat(restoreSession) {
   msgs.classList.remove('has-msgs')
   const wwN = document.getElementById('welcome-wrap'); if(wwN) wwN.style.display = ''
   const ctN = document.getElementById('chat-topbar'); if(ctN) ctN.classList.remove('has-msgs')
-  document.getElementById('chat-title').textContent = '知识库问答'
+  document.getElementById('chat-title').textContent = 'Knowledge Base Q&A'
   const input = document.getElementById('chat-input')
   input.value = ''; input.style.height = 'auto'
   pendingFiles = []; renderFilePreviews()
   renderHistList()
-  showToast('已开启新对话', 'success')
+  showToast('New conversation started', 'success')
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -2532,7 +2532,7 @@ function renderHistList() {
   const container = document.getElementById('hist-list-inner')
   const serverSessions = sessions.filter(s => s.msgs.length > 0 || s.id === currentSessionId)
   if (!serverSessions.length) {
-    container.innerHTML = '<div class="hist-empty"><i class="fas fa-comment-slash" style="font-size:20px;opacity:.2;display:block;margin-bottom:6px"></i>暂无对话记录</div>'
+    container.innerHTML = '<div class="hist-empty"><i class="fas fa-comment-slash" style="font-size:20px;opacity:.2;display:block;margin-bottom:6px"></i>No chat history</div>'
     return
   }
   container.innerHTML = ''
@@ -2543,16 +2543,16 @@ function renderHistList() {
     const isActive = sess.id === currentSessionId
     const d = document.createElement('div')
     d.className = 'hist-item' + (isActive ? ' active-sess' : '')
-    const time = new Date(sess.timestamp).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})
+    const time = new Date(sess.timestamp).toLocaleDateString('en-US',{month:'2-digit',day:'2-digit'})
     const msgCount = sess.msgs.length
     d.innerHTML = \`
-      <div class="hist-item-q">\${sess.title || '新对话'}</div>
+      <div class="hist-item-q">\${sess.title || 'New Chat'}</div>
       <div class="hist-item-meta">
         <span>\${time}</span>
-        <span>\${msgCount} 条消息</span>
-        \${isActive ? '<span style="color:var(--accent)">● 当前</span>' : ''}
+        <span>\${msgCount} message\${msgCount!==1?'s':''}</span>
+        \${isActive ? '<span style="color:var(--accent)">● Current</span>' : ''}
       </div>
-      <button class="hist-item-del" onclick="deleteSession('\${sess.id}',event)" title="删除">
+      <button class="hist-item-del" onclick="deleteSession('\${sess.id}',event)" title="Delete">
         <i class="fas fa-times"></i>
       </button>
     \`
@@ -2567,7 +2567,7 @@ function renderHistList() {
   if (serverSessions.length > 8) {
     const more = document.createElement('div')
     more.className = 'hist-expand'
-    more.innerHTML = \`<i class="fas fa-ellipsis-h"></i>还有 \${serverSessions.length - 8} 条记录\`
+    more.innerHTML = \`<i class="fas fa-ellipsis-h"></i>\${serverSessions.length - 8} more\`
     more.onclick = () => showAllHistory()
     container.appendChild(more)
   }
@@ -2583,7 +2583,7 @@ function deleteSession(id, e) {
     newChat()
   }
   renderHistList()
-  showToast('已删除对话', 'info')
+  showToast('Conversation deleted', 'info')
 }
 
 function showAllHistory() {
@@ -2596,10 +2596,10 @@ function showAllHistory() {
     const isActive = sess.id === currentSessionId
     const d = document.createElement('div')
     d.className = 'hist-item' + (isActive ? ' active-sess' : '')
-    const time = new Date(sess.timestamp).toLocaleDateString('zh-CN',{month:'2-digit',day:'2-digit'})
+    const time = new Date(sess.timestamp).toLocaleDateString('en-US',{month:'2-digit',day:'2-digit'})
     d.innerHTML = \`
-      <div class="hist-item-q">\${sess.title || '新对话'}</div>
-      <div class="hist-item-meta"><span>\${time}</span><span>\${sess.msgs.length} 条</span>\${isActive ? '<span style="color:var(--accent)">● 当前</span>' : ''}</div>
+      <div class="hist-item-q">\${sess.title || 'New Chat'}</div>
+      <div class="hist-item-meta"><span>\${time}</span><span>\${sess.msgs.length} msgs</span>\${isActive ? '<span style="color:var(--accent)">● Current</span>' : ''}</div>
       <button class="hist-item-del" onclick="deleteSession('\${sess.id}',event)"><i class="fas fa-times"></i></button>
     \`
     d.addEventListener('click', (e) => {
@@ -2645,11 +2645,11 @@ function fmtTotalSize(bytes) {
 }
 function getCategory(name) {
   const ext = (name.split('.').pop()||'').toLowerCase()
-  if (['png','jpg','jpeg','gif','webp','bmp'].includes(ext)) return '图片资料'
-  if (['xls','xlsx','csv'].includes(ext)) return '数据表格'
-  if (['doc','docx'].includes(ext)) return '产品文档'
-  if (ext === 'pdf') return '通用'
-  return '通用'
+  if (['png','jpg','jpeg','gif','webp','bmp'].includes(ext)) return 'Image'
+  if (['xls','xlsx','csv'].includes(ext)) return 'Spreadsheet'
+  if (['doc','docx'].includes(ext)) return 'Word Document'
+  if (ext === 'pdf') return 'General'
+  return 'General'
 }
 
 async function loadKbData() {
@@ -2659,7 +2659,7 @@ async function loadKbData() {
     renderKbStats()
     renderCatFilters()
     renderDocTable()
-  } catch(e) { showToast('加载失败: '+e.message,'error') }
+  } catch(e) { showToast('Load failed: '+e.message,'error') }
 }
 
 function renderKbStats() {
@@ -2678,9 +2678,9 @@ function renderCatFilters() {
   bar.innerHTML = ''
   const allBtn = document.createElement('div')
   allBtn.className = 'filter-btn active'
-  allBtn.dataset.cat = '\u5168\u90e8'
-  allBtn.textContent = '\u5168\u90e8'
-  allBtn.onclick = function(){ setCatFilter(this, '\u5168\u90e8') }
+  allBtn.dataset.cat = 'All'
+  allBtn.textContent = 'All'
+  allBtn.onclick = function(){ setCatFilter(this, 'All') }
   bar.appendChild(allBtn)
   cats.forEach(c => {
     const b = document.createElement('div')
@@ -2721,7 +2721,7 @@ function renderDocTable() {
   document.getElementById('doc-table').style.display = ''
 
   let filtered = allDocs
-  if (catFilter !== '全部') filtered = filtered.filter(d => d.category === catFilter)
+  if (catFilter !== 'All') filtered = filtered.filter(d => d.category === catFilter)
   if (searchQ) filtered = filtered.filter(d =>
     d.name.toLowerCase().includes(searchQ) ||
     d.category.toLowerCase().includes(searchQ) ||
@@ -2731,7 +2731,7 @@ function renderDocTable() {
   if (!filtered.length) {
     tbody.innerHTML = \`<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--tm)">
       <i class="fas fa-search" style="font-size:24px;opacity:.2;display:block;margin-bottom:8px"></i>
-      未找到匹配的文档
+      No matching documents found
     </td></tr>\`
     return
   }
@@ -2757,9 +2757,9 @@ function renderDocTable() {
       <td style="color:var(--ts)">\${date}</td>
       <td>
         <div class="row-actions">
-          <button class="row-btn preview" title="预览详情" onclick="openDetail('\${d.id}')"><i class="fas fa-eye"></i></button>
-          <button class="row-btn ask" title="就此文档提问" onclick="askDoc('\${d.name}')"><i class="fas fa-comments"></i></button>
-          <button class="row-btn del" title="删除" onclick="deleteDocById('\${d.id}','\${d.name}')"><i class="fas fa-trash"></i></button>
+          <button class="row-btn preview" title="Preview Details" onclick="openDetail('\${d.id}')"><i class="fas fa-eye"></i></button>
+          <button class="row-btn ask" title="Ask About This Document" onclick="askDoc('\${d.name}')"><i class="fas fa-comments"></i></button>
+          <button class="row-btn del" title="Delete" onclick="deleteDocById('\${d.id}','\${d.name}')"><i class="fas fa-trash"></i></button>
         </div>
       </td>
     </tr>\`
@@ -2799,31 +2799,31 @@ function updateBulkBar() {
   const bar = document.getElementById('kb-bulk-bar')
   if (selectedDocIds.size > 0) {
     bar.classList.add('show')
-    document.getElementById('kb-sel-count').textContent = \`已选 \${selectedDocIds.size} 项\`
+    document.getElementById('kb-sel-count').textContent = \`\${selectedDocIds.size} selected\`
   } else {
     bar.classList.remove('show')
   }
 }
 async function bulkDelete() {
-  if (!confirm(\`确定删除选中的 \${selectedDocIds.size} 个文档？此操作不可撤销。\`)) return
+  if (!confirm(\`Delete \${selectedDocIds.size} selected document(s)? This action cannot be undone.\`)) return
   for (const id of selectedDocIds) {
     await fetch('/api/documents/'+id, { method:'DELETE' })
   }
   selectedDocIds.clear()
   updateBulkBar()
-  showToast('批量删除完成', 'success')
+  showToast('Bulk delete complete', 'success')
   loadKbData()
   loadStats()
 }
 async function deleteDocById(id, name) {
-  if (!confirm(\`确定删除「\${name}」？\`)) return
+  if (!confirm(\`Delete "\${name}"?\`)) return
   await fetch('/api/documents/'+id, { method:'DELETE' })
-  showToast('已删除「'+name+'」','success')
+  showToast('Deleted "'+name+'"','success')
   loadKbData(); loadStats()
 }
 function askDoc(name) {
   switchView('chat')
-  const q = \`请针对文档「\${name}」中的内容，详细介绍其主要知识点和核心内容。\`
+  const q = \`Please provide a detailed overview of the main knowledge points and core content of document "\${name}".\`
   document.getElementById('chat-input').value = q
   autoResize(document.getElementById('chat-input'))
   sendMessage()
@@ -2833,7 +2833,7 @@ function askDoc(name) {
 async function openDetail(id) {
   detailDocId = id
   document.getElementById('doc-detail-overlay').classList.remove('hidden')
-  document.getElementById('ddp-title').textContent = '加载中...'
+  document.getElementById('ddp-title').textContent = 'Loading...'
   document.getElementById('ddp-meta').innerHTML = ''
   document.getElementById('ddp-content').textContent = ''
   try {
@@ -2843,14 +2843,14 @@ async function openDetail(id) {
     document.getElementById('ddp-title').textContent = d.name
     document.getElementById('ddp-meta').innerHTML = \`
       <div class="ddp-meta-item"><i class="fas fa-tag"></i>\${d.category}</div>
-      <div class="ddp-meta-item"><i class="fas fa-puzzle-piece"></i>\${d.chunkCount} 个知识片段</div>
+      <div class="ddp-meta-item"><i class="fas fa-puzzle-piece"></i>\${d.chunkCount} knowledge chunks</div>
       <div class="ddp-meta-item"><i class="fas fa-hdd"></i>\${fmtSize(d.size)}</div>
       <div class="ddp-meta-item"><i class="fas fa-clock"></i>\${new Date(d.createdAt).toLocaleString('zh-CN')}</div>
       <div class="ddp-meta-item"><i class="fas \${fi.ico}" style="color:\${fi.col}"></i>\${(d.fileType||'').toUpperCase()}</div>
     \`
     document.getElementById('ddp-content').textContent = d.content
   } catch(e) {
-    document.getElementById('ddp-title').textContent = '加载失败'
+    document.getElementById('ddp-title').textContent = 'Load Failed'
     document.getElementById('ddp-content').textContent = e.message
   }
 }
@@ -2869,10 +2869,10 @@ function askAboutDoc() {
 async function deleteCurrentDoc() {
   if (!detailDocId) return
   const name = document.getElementById('ddp-title').textContent
-  if (!confirm(\`确定删除「\${name}」？\`)) return
+  if (!confirm(\`Delete "\${name}"?\`)) return
   await fetch('/api/documents/'+detailDocId, { method:'DELETE' })
   closeDetailPanel()
-  showToast('已删除「'+name+'」','success')
+  showToast('Deleted "'+name+'"','success')
   loadKbData(); loadStats()
 }
 
@@ -2889,7 +2889,7 @@ async function handleKbFiles(e) {
   // Switch back to chat to show progress? No, stay in KB view - show a local indicator
   let done = 0
   for (const f of files) {
-    progTxt.textContent = \`正在处理 \${f.name} (\${done+1}/\${files.length})...\`
+    progTxt.textContent = \`Processing \${f.name} (\${done+1}/\${files.length})...\`
     prog.classList.remove('hidden')
     try {
       const text = await extractTextFromFile(f)
@@ -2900,10 +2900,10 @@ async function handleKbFiles(e) {
       const d = await resp.json()
       if (d.error) throw new Error(d.error)
       done++
-    } catch(err) { showToast('处理失败: '+f.name,'error') }
+    } catch(err) { showToast('Processing failed: '+f.name,'error') }
   }
   prog.classList.add('hidden')
-  if (done > 0) showToast(\`已添加 \${done} 个文档\`,'success')
+  if (done > 0) showToast(\`Added \${done} document(s)\`,'success')
   loadKbData(); loadStats()
 }
 function kbDragOver(e) { e.preventDefault(); e.currentTarget.classList.add('drag') }
@@ -2931,8 +2931,8 @@ async function extractTextFromFile(file) {
       r.onload = async e => {
         try {
           const resp = await fetch('/api/vision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:e.target.result,fileName:file.name})})
-          const d = await resp.json(); res(d.text || \`[图片: \${file.name}]\`)
-        } catch(e2) { res(\`[图片: \${file.name}]\`) }
+          const d = await resp.json(); res(d.text || \`[Image: \${file.name}]\`)
+        } catch(e2) { res(\`[Image: \${file.name}]\`) }
       }; r.onerror = rej; r.readAsDataURL(file)
     })
   }
@@ -2988,19 +2988,19 @@ async function processPendingFiles() {
   let done = 0
   for (const pf of toProcess) {
     pf.status = 'processing'; renderFilePreviews()
-    progTxt.textContent = \`处理 \${pf.name} (\${done+1}/\${toProcess.length})...\`
+    progTxt.textContent = \`Processing \${pf.name} (\${done+1}/\${toProcess.length})...\`
     try {
       const text = await extractTextFromFile(pf.file)
       const resp = await fetch('/api/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:pf.name,content:text,category:getCategory(pf.name),fileType:(pf.name.split('.').pop()||'').toLowerCase()})})
       const d = await resp.json()
       if (d.error) throw new Error(d.error)
       pf.status = 'done'; done++
-    } catch(e) { pf.status = 'error'; showToast('处理失败: '+pf.name,'error') }
+    } catch(e) { pf.status = 'error'; showToast('Processing failed: '+pf.name,'error') }
     renderFilePreviews()
   }
   prog.classList.add('hidden')
   loadStats()
-  if (done > 0) showToast(\`已添加 \${done} 个文档到知识库\`,'success')
+  if (done > 0) showToast(\`Added \${done} document(s) to knowledge base\`,'success')
   setTimeout(() => { pendingFiles = pendingFiles.filter(f=>f.status!=='done'); renderFilePreviews() }, 3000)
 }
 
@@ -3070,7 +3070,7 @@ async function sendMessage() {
     }
   } catch(e) {
     document.getElementById('typing-ind')?.remove()
-    appendMsg('assistant','❌ 请求失败: '+e.message)
+    appendMsg('assistant','❌ Request failed: '+e.message)
   }
   isStreaming = false; document.getElementById('send-btn').disabled = false; input.focus()
 }
@@ -3094,7 +3094,7 @@ function appendMsg(role, text) {
   el.appendChild(div); el.scrollTop = el.scrollHeight
 }
 
-function addTyping(txt='正在检索知识库...') {
+function addTyping(txt='Searching knowledge base...') {
   const el = document.getElementById('msgs')
   const div = document.createElement('div'); div.className='msg assistant'; div.id='typing-ind'
   div.innerHTML=\`<div class="msg-av"><i class="fas fa-robot"></i></div>
@@ -3230,7 +3230,7 @@ async function loadModalKbList() {
     const docs = await r.json()
     const container = document.getElementById('modal-kb-list')
     if (!docs.length) {
-      container.innerHTML = '<div style="padding:20px;text-align:center;color:var(--tm);font-size:13px">知识库暂无文档，请先上传</div>'
+      container.innerHTML = '<div style="padding:20px;text-align:center;color:var(--tm);font-size:13px">No documents in knowledge base, please upload first</div>'
       return
     }
     container.innerHTML = docs.map(d => {
@@ -3242,7 +3242,7 @@ async function loadModalKbList() {
         </div>
         <div style="flex:1;min-width:0">
           <div style="font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">\${d.name}</div>
-          <div style="font-size:11px;color:var(--ts)">\${d.category} · \${d.chunkCount} 片段 · \${fmtSize(d.size)}</div>
+          <div style="font-size:11px;color:var(--ts)">\${d.category} · \${d.chunkCount} chunks · \${fmtSize(d.size)}</div>
         </div>
       </div>\`
     }).join('')
@@ -3267,7 +3267,7 @@ async function startGenerateDashboard() {
   const hasKb = dashModalTab === 'kb' && kbIds.length > 0
 
   if (!hasFiles && !hasKb) {
-    showToast('\u8bf7\u9009\u62e9\u6587\u4ef6\u6216\u77e5\u8bc6\u5e93\u6587\u6863', 'error'); return
+    showToast('Please select a file or knowledge base document', 'error'); return
   }
 
   closeDashModal()
@@ -3278,7 +3278,7 @@ async function startGenerateDashboard() {
     // Step 1: Upload new files if any
     let docIds = [...kbIds]
     if (hasFiles && dashModalFiles.length > 0) {
-      updateDashStep(1, 'active', '\u6b63\u5728\u89e3\u6790\u5e76\u4e0a\u4f20\u6587\u4ef6...')
+      updateDashStep(1, 'active', 'Parsing and uploading files...')
       for (const file of dashModalFiles) {
         const text = await readFileText(file)
         const res = await fetch('/api/documents', {
@@ -3294,27 +3294,27 @@ async function startGenerateDashboard() {
     setDashProgress(20)
 
     // Step 2: Validate documents
-    updateDashStep(2, 'active', '\u6b63\u5728\u63d0\u53d6\u5173\u952e\u6307\u6807...')
-    if (!docIds.length) throw new Error('\u65e0\u6cd5\u83b7\u53d6\u6587\u6863\u5185\u5bb9')
+    updateDashStep(2, 'active', 'Extracting key metrics...')
+    if (!docIds.length) throw new Error('Unable to retrieve document content')
     currentDashDocIds = docIds
     await sleep(300)
     updateDashStep(2, 'done')
     setDashProgress(40)
 
     // Step 3: Structured processing
-    updateDashStep(3, 'active', '\u6b63\u5728\u7ed3\u6784\u5316\u6570\u636e\u5904\u7406...')
+    updateDashStep(3, 'active', 'Structuring data...')
     await sleep(400)
     updateDashStep(3, 'done')
     setDashProgress(60)
 
     // Step 4: Call backend /api/dashboard to generate JSON via LLM
-    updateDashStep(4, 'active', '\u6b63\u5728\u751f\u6210\u53ef\u89c6\u5316\u5e03\u5c40...')
+    updateDashStep(4, 'active', 'Generating visualization layout...')
     const dashJson = await callDashLLM(docIds, dashType)
     updateDashStep(4, 'done')
     setDashProgress(85)
 
     // Step 5: Render
-    updateDashStep(5, 'active', '\u6b63\u5728\u6e32\u67d3 Dashboard...')
+    updateDashStep(5, 'active', 'Rendering Dashboard...')
     await sleep(300)
 
     // Parse JSON
@@ -3346,7 +3346,7 @@ async function startGenerateDashboard() {
     renderDashboard(dashData)
   } catch(e) {
     console.error('Dashboard gen error:', e)
-    showToast('\u751f\u6210\u5931\u8d25: ' + e.message, 'error')
+    showToast('Generation failed: ' + e.message, 'error')
     // Show fallback dashboard
     const r = await fetch('/api/documents')
     const docs = await r.json()
@@ -3411,63 +3411,63 @@ function buildFallbackDashboard(docs) {
   const kvItems = []
 
   // Try to extract numbers and key-value pairs from content
-  const numMatches = content.match(/[\$￥][\d,.]+[MBK万亿]?/g) || []
+  const numMatches = content.match(/[\$￥][\d,.]+[MBK]?/g) || []
   const uniqNums = [...new Set(numMatches)].slice(0, 6)
 
   docs.forEach((d, i) => {
-    kpis.push({ value: d.chunkCount?.toString() || '—', label: d.name?.slice(0,15) || \`文档\${i+1}\`, sub: d.category || '', status: 'ok' })
-    kvItems.push({ k: '文档名称', v: d.name || '—' })
-    kvItems.push({ k: '分类', v: d.category || '通用' })
-    kvItems.push({ k: '知识片段', v: \`\${d.chunkCount || 0} 个\` })
-    kvItems.push({ k: '文件大小', v: fmtSize(d.size || 0) })
+    kpis.push({ value: d.chunkCount?.toString() || '—', label: d.name?.slice(0,15) || \`Doc\${i+1}\`, sub: d.category || '', status: 'ok' })
+    kvItems.push({ k: 'Document Name', v: d.name || '—' })
+    kvItems.push({ k: 'Category', v: d.category || 'General' })
+    kvItems.push({ k: 'Chunks', v: \`\${d.chunkCount || 0}\` })
+    kvItems.push({ k: 'File Size', v: fmtSize(d.size || 0) })
   })
 
   const contentPreview = lines.slice(0, 10).map(l => ({ k: '—', v: l.slice(0, 60) }))
 
   return {
-    title: mainDoc.name || '知识库 Dashboard',
-    subtitle: \`基于 \${docs.length} 份文档生成 · \${new Date().toLocaleDateString('zh-CN')}\`,
-    tags: [...new Set(docs.map(d => d.category || '通用'))],
+    title: mainDoc.name || 'Knowledge Base Dashboard',
+    subtitle: \`Generated from \${docs.length} document(s) · \${new Date().toLocaleDateString('en-US')}\`,
+    tags: [...new Set(docs.map(d => d.category || 'General'))],
     sections: [
       {
-        id: 'overview', label: '概览', icon: 'fa-home',
+        id: 'overview', label: 'Overview', icon: 'fa-home',
         blocks: [
           {
             type: 'hero_band',
-            title: mainDoc.name || '文档概览',
-            subtitle: mainDoc.category || '知识库内容',
+            title: mainDoc.name || 'Document Overview',
+            subtitle: mainDoc.category || 'Knowledge Base Content',
             tags: docs.map(d => d.name?.slice(0,10) || '').filter(Boolean),
             kpis: kpis.slice(0, 4)
           },
-          { type: 'kv_grid', title: '文档信息', items: kvItems.slice(0, 8) },
+          { type: 'kv_grid', title: 'Document Info', items: kvItems.slice(0, 8) },
         ]
       },
       {
-        id: 'content', label: '内容摘要', icon: 'fa-file-alt',
+        id: 'content', label: 'Content Summary', icon: 'fa-file-alt',
         blocks: [
           {
             type: 'table',
-            title: '文档列表',
-            badge: \`共 \${docs.length} 份\`,
+            title: 'Document List',
+            badge: \`Total: \${docs.length}\`,
             badgeColor: '#eff6ff',
             badgeTextColor: '#2563eb',
-            cols: ['文档名', '分类', '片段数', '大小'],
-            rows: docs.map(d => [d.name || '—', d.category || '通用', \`\${d.chunkCount || 0}\`, fmtSize(d.size || 0)])
+            cols: ['Document Name', 'Category', 'Chunks', 'Size'],
+            rows: docs.map(d => [d.name || '—', d.category || 'General', \`\${d.chunkCount || 0}\`, fmtSize(d.size || 0)])
           }
         ]
       },
       {
-        id: 'details', label: '内容预览', icon: 'fa-search',
+        id: 'details', label: 'Content Preview', icon: 'fa-search',
         blocks: [
           {
             type: 'kv_grid',
-            title: '内容摘要',
-            items: lines.slice(0, 12).map(l => ({ k: '段落', v: l.slice(0, 80) }))
+            title: 'Content Summary',
+            items: lines.slice(0, 12).map(l => ({ k: 'Paragraph', v: l.slice(0, 80) }))
           }
         ]
       }
     ],
-    ai_chips: ['总结文档要点', '提取关键数据', '分析主要内容', '给出改进建议']
+    ai_chips: ['Summarize key points', 'Extract key data', 'Analyze main content', 'Provide improvement suggestions']
   }
 }
 
@@ -3484,7 +3484,7 @@ function renderDashboard(data) {
   // Status badge
   const badge = document.getElementById('dash-status-badge')
   badge.style.display = 'flex'
-  badge.innerHTML = \`<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;background:var(--gl);color:var(--green);padding:4px 11px;border-radius:20px"><span class="badge-dot"></span>已生成</span>\`
+  badge.innerHTML = \`<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;background:var(--gl);color:var(--green);padding:4px 11px;border-radius:20px"><span class="badge-dot"></span>Generated</span>\`
   document.getElementById('dash-export-btn').style.display = ''
 
   // Sub-nav (tabs)
@@ -3493,7 +3493,7 @@ function renderDashboard(data) {
 
   // Left nav
   const leftnav = document.getElementById('dash-leftnav')
-  leftnav.innerHTML = '<div class="dash-leftnav-sec">导航</div>' +
+  leftnav.innerHTML = '<div class="dash-leftnav-sec">Navigation</div>' +
     data.sections.map(s => \`<div class="dash-leftnav-item\${s.id === dashSection ? ' active' : ''}" onclick="selectDashSection('\${s.id}')">
       <i class="fas \${s.icon || 'fa-circle'}" style="margin-right:7px;font-size:11px;opacity:.7"></i>\${s.label}
     </div>\`).join('')
@@ -3504,7 +3504,7 @@ function renderDashboard(data) {
 
   // Right panel chips
   const chips = document.getElementById('dash-right-chips')
-  chips.innerHTML = (data.ai_chips || ['总结要点', '分析数据', '提取关键信息', '评估风险'])
+  chips.innerHTML = (data.ai_chips || ['Summarize key points', 'Analyze data', 'Extract key info', 'Evaluate risks'])
     .map(q => \`<div class="dash-right-chip" onclick="dashAskQuick('\${q}')">\${q}</div>\`).join('')
 }
 
@@ -3518,7 +3518,7 @@ function selectDashSection(id) {
   // Also update left nav active state by re-rendering
   const leftnav = document.getElementById('dash-leftnav')
   if (dashData) {
-    leftnav.innerHTML = '<div class="dash-leftnav-sec">导航</div>' +
+    leftnav.innerHTML = '<div class="dash-leftnav-sec">Navigation</div>' +
       dashData.sections.map(s => \`<div class="dash-leftnav-item\${s.id === id ? ' active' : ''}" onclick="selectDashSection('\${s.id}')">
         <i class="fas \${s.icon || 'fa-circle'}" style="margin-right:7px;font-size:11px;opacity:.7"></i>\${s.label}
       </div>\`).join('')
@@ -3550,7 +3550,7 @@ function renderHeroBand(b) {
       <div class="dash-kpi-v">\${k.value||'—'}</div>
       <div class="dash-kpi-l">\${k.label||''}</div>
       \${k.sub ? \`<div class="dash-kpi-sub">\${k.sub}</div>\` : ''}
-      \${statusCls ? \`<div class="dash-kpi-badge \${statusCls}">\${k.status==='ok'?'✓ 正常':k.status==='warn'?'⚠ 注意':'✗ 异常'}</div>\` : ''}
+      \${statusCls ? \`<div class="dash-kpi-badge \${statusCls}">\${k.status==='ok'?'✓ Normal':k.status==='warn'?'⚠ Warning':'✗ Error'}</div>\` : ''}
     </div>\`
   }).join('')
   const tagsHtml = (b.tags||[]).map(t => \`<span class="hero-tag">\${t}</span>\`).join('')
@@ -3594,7 +3594,7 @@ function renderTable(b) {
   ).join('')
   return \`<div class="dash-table-card">
     <div class="dash-table-head">
-      <span>\${b.title||'数据表'}</span>
+      <span>\${b.title||'Data Table'}</span>
       \${b.badge ? \`<span class="badge" style="background:\${b.badgeColor||'var(--gl)'};color:\${b.badgeTextColor||'var(--green)'}">\${b.badge}</span>\` : ''}
     </div>
     <div class="dash-table-inner">
@@ -3609,7 +3609,7 @@ function renderTable(b) {
 function renderRiskList(b) {
   const items = (b.items||[]).map(it => {
     const lvl = it.level === 'hi' ? 'risk-hi' : it.level === 'md' ? 'risk-md' : 'risk-lo'
-    const lblMap = { hi:'高风险', md:'中风险', lo:'低风险' }
+    const lblMap = { hi:'High Risk', md:'Medium Risk', lo:'Low Risk' }
     return \`<div class="dash-risk-item">
       <div class="risk-dot \${lvl}" title="\${lblMap[it.level]||''}"></div>
       <div><div class="dash-risk-t">\${it.title||''}</div><div class="dash-risk-s">\${it.desc||''}</div></div>
@@ -3647,7 +3647,7 @@ function showDashGenerating() {
     el.querySelector('.dstep-ico').textContent = '⏳'
   }
   setDashProgress(0)
-  document.getElementById('dash-gen-sub').textContent = 'AI 正在分析文档内容...'
+  document.getElementById('dash-gen-sub').textContent = 'AI is analyzing document content...'
 }
 
 function updateDashStep(n, state, txt) {
@@ -3683,7 +3683,7 @@ async function dashAsk() {
   // Use quickAsk to chat
   const thinkDiv = document.createElement('div')
   thinkDiv.className = 'dash-msg assistant'
-  thinkDiv.innerHTML = '<i class="fas fa-circle-notch fa-spin" style="color:var(--purple)"></i> 思考中...'
+  thinkDiv.innerHTML = '<i class="fas fa-circle-notch fa-spin" style="color:var(--purple)"></i> Thinking...'
   msgs.appendChild(thinkDiv)
   msgs.scrollTop = msgs.scrollHeight
 
@@ -3707,9 +3707,9 @@ async function dashAsk() {
         } catch {}
       }
     }
-    if (!answer) thinkDiv.innerHTML = '暂时无法回答，请检查 AI 服务状态。'
+    if (!answer) thinkDiv.innerHTML = 'Unable to answer, please check AI service status.'
   } catch(e) {
-    thinkDiv.innerHTML = '请求失败: ' + e.message
+    thinkDiv.innerHTML = 'Request failed: ' + e.message
   }
   msgs.scrollTop = msgs.scrollHeight
 }
@@ -3722,7 +3722,7 @@ function exportDashboard() {
   a.href = URL.createObjectURL(blob)
   a.download = (dashData.title || 'dashboard') + '.json'
   a.click()
-  showToast('Dashboard 已导出', 'success')
+  showToast('Dashboard exported', 'success')
 }
 
 // ── Read file helper ──────────────────────────────────────────────
@@ -3735,8 +3735,8 @@ async function readFileText(file) {
         try {
           const r = await fetch('/api/vision', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({image: e.target.result, fileName: file.name}) })
           const d = await r.json()
-          resolve(d.text || \`[图片: \${file.name}]\`)
-        } catch { resolve(\`[图片: \${file.name}]\`) }
+          resolve(d.text || \`[Image: \${file.name}]\`)
+        } catch { resolve(\`[Image: \${file.name}]\`) }
       }
       reader.readAsDataURL(file)
     } else if (['pdf','doc','docx','xls','xlsx'].includes(ext)) {
@@ -3746,8 +3746,8 @@ async function readFileText(file) {
           const base64 = e.target.result.split(',')[1]
           const r = await fetch('/api/parse-file', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({fileName:file.name,fileType:ext,data:base64}) })
           const d = await r.json()
-          resolve(d.text || \`[文件: \${file.name}]\`)
-        } catch { resolve(\`[文件: \${file.name}]\`) }
+          resolve(d.text || \`[File: \${file.name}]\`)
+        } catch { resolve(\`[File: \${file.name}]\`) }
       }
       reader.readAsDataURL(file)
     } else {
